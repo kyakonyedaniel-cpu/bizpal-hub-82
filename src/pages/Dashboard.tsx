@@ -8,6 +8,10 @@ import { TrendingDown, TrendingUp, ShoppingCart, AlertTriangle, Package, Banknot
 import { formatUGX } from '@/lib/currency';
 import { format, startOfWeek } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
+import { fetchAllPages } from '@/lib/fetchAllPages';
+import type { Database } from '@/integrations/supabase/types';
+
+type SubscriptionRow = Database['public']['Tables']['subscriptions']['Row'];
 
 interface DashboardData {
   totalSales: number;
@@ -33,7 +37,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [referralCode, setReferralCode] = useState('');
   const [referralCount, setReferralCount] = useState(0);
-  const [subscription, setSubscription] = useState<any>(null);
+  const [subscription, setSubscription] = useState<SubscriptionRow | null>(null);
   const [isPremium, setIsPremium] = useState(false);
 
   useEffect(() => {
@@ -43,34 +47,43 @@ const Dashboard = () => {
       const today = format(new Date(), 'yyyy-MM-dd');
       const weekStart = format(startOfWeek(new Date()), 'yyyy-MM-dd');
 
-      let salesQuery = supabase.from('sales').select('total_amount, payment_method').eq('user_id', user.id);
-      let expensesQuery = supabase.from('expenses').select('amount').eq('user_id', user.id);
-      let todaySalesQuery = supabase.from('sales').select('total_amount, sale_profit').eq('user_id', user.id).gte('sale_date', today);
-      let weeklySalesQuery = supabase.from('sales').select('sale_profit').eq('user_id', user.id).gte('sale_date', weekStart);
-      let productsQuery = supabase.from('products').select('name, stock_quantity, low_stock_threshold').eq('user_id', user.id);
+      const branchId = !allBranchesMode && currentBranch ? currentBranch.id : null;
+
+      const salesQuery = () => {
+        const q = supabase.from('sales').select('total_amount, payment_method').eq('user_id', user.id);
+        return branchId ? q.eq('branch_id', branchId) : q;
+      };
+      const expensesQuery = () => {
+        const q = supabase.from('expenses').select('amount').eq('user_id', user.id);
+        return branchId ? q.eq('branch_id', branchId) : q;
+      };
+      const todaySalesQuery = () => {
+        const q = supabase.from('sales').select('total_amount, sale_profit').eq('user_id', user.id).gte('sale_date', today);
+        return branchId ? q.eq('branch_id', branchId) : q;
+      };
+      const weeklySalesQuery = () => {
+        const q = supabase.from('sales').select('sale_profit').eq('user_id', user.id).gte('sale_date', weekStart);
+        return branchId ? q.eq('branch_id', branchId) : q;
+      };
+      const productsQuery = () => {
+        const q = supabase.from('products').select('name, stock_quantity, low_stock_threshold').eq('user_id', user.id);
+        return branchId ? q.eq('branch_id', branchId) : q;
+      };
       let profitQuery = supabase.from('sales').select('sale_profit, products(name)').eq('user_id', user.id).gt('sale_profit', 0).order('sale_profit', { ascending: false }).limit(5);
+      if (branchId) profitQuery = profitQuery.eq('branch_id', branchId);
 
-      if (!allBranchesMode && currentBranch) {
-        salesQuery = salesQuery.eq('branch_id', currentBranch.id);
-        expensesQuery = expensesQuery.eq('branch_id', currentBranch.id);
-        todaySalesQuery = todaySalesQuery.eq('branch_id', currentBranch.id);
-        weeklySalesQuery = weeklySalesQuery.eq('branch_id', currentBranch.id);
-        productsQuery = productsQuery.eq('branch_id', currentBranch.id);
-        profitQuery = profitQuery.eq('branch_id', currentBranch.id);
-      }
-
-      const [salesRes, expensesRes, todaySalesRes, weeklySalesRes, lowStockRes, profitRes, profileRes, referralsRes, subRes] = await Promise.all([
-        salesQuery, expensesQuery, todaySalesQuery, weeklySalesQuery, productsQuery, profitQuery,
+      const [sales, expenses, todaySales, weeklySales, products, profitRes, profileRes, referralsRes, subRes] = await Promise.all([
+        fetchAllPages((from, to) => salesQuery().order('id').range(from, to)),
+        fetchAllPages((from, to) => expensesQuery().order('id').range(from, to)),
+        fetchAllPages((from, to) => todaySalesQuery().order('id').range(from, to)),
+        fetchAllPages((from, to) => weeklySalesQuery().order('id').range(from, to)),
+        fetchAllPages((from, to) => productsQuery().order('id').range(from, to)),
+        profitQuery,
         supabase.from('profiles').select('referral_code, plan').eq('user_id', user.id).single(),
-        supabase.from('referrals').select('id').eq('referrer_user_id', user.id).eq('reward_status', 'rewarded'),
+        supabase.from('referrals').select('id', { count: 'exact', head: true }).eq('referrer_user_id', user.id).eq('reward_status', 'rewarded'),
         supabase.from('subscriptions').select('*').eq('user_id', user.id).eq('status', 'active').eq('plan', 'premium').order('end_date', { ascending: false }).limit(1),
       ]);
 
-      const sales = salesRes.data || [];
-      const expenses = expensesRes.data || [];
-      const todaySales = todaySalesRes.data || [];
-      const weeklySales = weeklySalesRes.data || [];
-      const products = lowStockRes.data || [];
       const profitProducts = profitRes.data || [];
 
       const totalSales = sales.reduce((sum, s) => sum + Number(s.total_amount), 0);
@@ -88,7 +101,7 @@ const Dashboard = () => {
 
       // Aggregate profit by product name
       const profitMap: Record<string, number> = {};
-      profitProducts.forEach((s: any) => {
+      profitProducts.forEach((s) => {
         const name = s.products?.name || 'Unknown';
         profitMap[name] = (profitMap[name] || 0) + Number(s.sale_profit || 0);
       });
@@ -98,7 +111,7 @@ const Dashboard = () => {
         .slice(0, 5);
 
       setReferralCode(profileRes.data?.referral_code || '');
-      setReferralCount(referralsRes.data?.length || 0);
+      setReferralCount(referralsRes.count || 0);
       setIsPremium(profileRes.data?.plan === 'premium');
       setSubscription(subRes.data?.[0] || null);
 
