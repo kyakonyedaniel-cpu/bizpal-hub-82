@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BranchSelector from '@/components/BranchSelector';
 import OfflineSyncBanner from '@/components/OfflineSyncBanner';
+import Logo from '@/components/Logo';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -62,7 +63,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           <div className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_120%_100%_at_50%_0%,hsl(var(--sidebar-primary)/0.12),transparent_70%)]" aria-hidden="true" />
           <div className="relative p-6 flex items-center justify-between">
             <Link to="/dashboard" className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-300 to-emerald-600 font-heading text-sm font-bold text-[#06120C]">S</span>
+              <Logo className="h-8 w-8" />
               <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-accent-foreground">SmartBiz</span>
             </Link>
             <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-sidebar-foreground">

@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
+import Logo from '@/components/Logo';
 import { BarChart3, TrendingUp, Package, Users, KeyRound, CheckCircle } from 'lucide-react';
 
 const Auth = () => {
@@ -216,10 +217,13 @@ const Auth = () => {
     <div className="min-h-screen flex">
       <div className="hidden lg:flex lg:w-1/2 bg-sidebar flex-col justify-between p-12">
         <div>
-          <h1 className="text-3xl font-heading font-bold text-sidebar-primary-foreground">
-            <span className="text-sidebar-primary">Smart</span>Biz Manager
-          </h1>
-          <p className="mt-2 text-sidebar-foreground/70">Your business, simplified.</p>
+          <div className="flex items-center gap-3">
+            <Logo className="h-10 w-10" />
+            <h1 className="text-3xl font-heading font-bold text-sidebar-primary-foreground">
+              <span className="text-sidebar-primary">Smart</span>Biz Manager
+            </h1>
+          </div>
+          <p className="mt-3 text-sidebar-foreground/70">Your business, simplified.</p>
         </div>
         <div className="space-y-6">
           <h2 className="text-2xl font-heading font-semibold text-sidebar-primary-foreground">
@@ -240,7 +244,8 @@ const Auth = () => {
       <div className="flex-1 flex items-center justify-center p-8 bg-background">
         <Card className="w-full max-w-md border-border/50 shadow-lg">
           <CardHeader className="text-center">
-            <div className="lg:hidden mb-4">
+            <div className="lg:hidden mb-4 flex items-center justify-center gap-2">
+              <Logo className="h-8 w-8" />
               <h1 className="text-3xl font-bold tracking-tight">
                 <span className="text-primary">Smart</span>Biz
               </h1>

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { motion } from 'framer-motion';
+import Logo from '@/components/Logo';
 import type { ReactNode } from 'react';
 import {
   ArrowRight, ArrowUpRight, BarChart3, Check, Download, Monitor,
@@ -113,7 +114,7 @@ const Index = () => {
       <header className="sticky top-0 z-50 border-b border-white/5 bg-[#060907]/80 backdrop-blur-md">
         <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6 lg:px-8">
           <Link to="/" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-300 to-emerald-600 font-heading text-sm font-bold text-[#06120C]">S</span>
+            <Logo className="h-8 w-8" />
             <span className="font-heading text-lg font-semibold tracking-tight">
               SmartBiz <span className="font-normal text-white/40">Manager</span>
             </span>
@@ -412,7 +413,7 @@ const Index = () => {
       <footer className="border-t border-white/5">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-8 text-xs text-white/[0.35] sm:flex-row lg:px-8">
           <div className="flex items-center gap-2">
-            <span className="flex h-5 w-5 items-center justify-center rounded bg-emerald-300/90 font-heading text-[10px] font-bold text-[#06120C]">S</span>
+            <Logo className="h-5 w-5" />
             © 2026 SmartBiz Manager
           </div>
           <div className="flex items-center gap-6">
