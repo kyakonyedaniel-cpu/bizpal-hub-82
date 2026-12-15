@@ -13,11 +13,13 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Printer, Share2, Lock } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatUGX } from '@/lib/currency';
+import { escapeHtml } from '@/lib/utils';
 import { saveOfflineSale } from '@/lib/offlineDb';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
 
 const PAYMENT_METHODS = ['Cash', 'MTN MoMo', 'Airtel Money', 'Bank'];
+const PAGE_SIZE = 50;
 
 const Sales = () => {
   const { user } = useAuth();
@@ -31,13 +33,19 @@ const Sales = () => {
     product_id: '', quantity: '1', payment_method: 'Cash', customer_id: '', notes: '',
   });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const planLimits = usePlanLimits();
 
   const fetchData = async () => {
     if (!user) return;
-    let salesQ = supabase.from('sales').select('*, products(name, cost_price, price), customers(name)').eq('user_id', user.id).order('sale_date', { ascending: false });
+    let salesQ = supabase.from('sales').select('*, products(name, cost_price, price), customers(name)').eq('user_id', user.id).order('sale_date', { ascending: false }).range(0, visibleCount - 1);
     let productsQ = supabase.from('products').select('*').eq('user_id', user.id).gt('stock_quantity', 0);
-    let customersQ = supabase.from('customers').select('*').eq('user_id', user.id);
+    const customersQ = supabase.from('customers').select('*').eq('user_id', user.id);
+
+    if (dateFrom) salesQ = salesQ.gte('sale_date', new Date(`${dateFrom}T00:00:00`).toISOString());
+    if (dateTo) salesQ = salesQ.lte('sale_date', new Date(`${dateTo}T23:59:59.999`).toISOString());
 
     if (!allBranchesMode && currentBranch) {
       salesQ = salesQ.eq('branch_id', currentBranch.id);
@@ -50,7 +58,7 @@ const Sales = () => {
     setCustomers(c.data || []);
   };
 
-  useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode]);
+  useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode, visibleCount, dateFrom, dateTo]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +85,7 @@ const Sales = () => {
       total_amount: total,
       sale_profit: saleProfit,
       payment_method: form.payment_method,
-      customer_id: form.customer_id || null,
+      customer_id: form.customer_id && form.customer_id !== 'walk-in' ? form.customer_id : null,
       notes: form.notes || null,
       branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
     };
@@ -124,13 +132,13 @@ const Sales = () => {
         <h2>SmartBiz Receipt</h2>
         <p style="text-align:center">${format(new Date(sale.sale_date), 'PPp')}</p>
         <hr/>
-        <div class="row"><span>Product:</span><span>${sale.products?.name || 'N/A'}</span></div>
+        <div class="row"><span>Product:</span><span>${escapeHtml(sale.products?.name || 'N/A')}</span></div>
         <div class="row"><span>Qty:</span><span>${sale.quantity}</span></div>
         <div class="row"><span>Unit Price:</span><span>${formatUGX(Number(sale.unit_price))}</span></div>
         <hr/>
         <div class="row total"><span>Total:</span><span>${formatUGX(Number(sale.total_amount))}</span></div>
-        <div class="row"><span>Payment:</span><span>${sale.payment_method}</span></div>
-        ${sale.customers?.name ? `<div class="row"><span>Customer:</span><span>${sale.customers.name}</span></div>` : ''}
+        <div class="row"><span>Payment:</span><span>${escapeHtml(sale.payment_method)}</span></div>
+        ${sale.customers?.name ? `<div class="row"><span>Customer:</span><span>${escapeHtml(sale.customers.name)}</span></div>` : ''}
         <hr/><p style="text-align:center;font-size:12px">Thank you for your business!</p>
       </body></html>
     `);
@@ -203,6 +211,7 @@ const Sales = () => {
                 <Select value={form.customer_id} onValueChange={v => setForm({ ...form, customer_id: v })}>
                   <SelectTrigger><SelectValue placeholder="Walk-in customer" /></SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="walk-in">Walk-in customer</SelectItem>
                     {customers.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
@@ -217,6 +226,18 @@ const Sales = () => {
             </form>
           </DialogContent>
         </Dialog>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Label htmlFor="date-from" className="text-sm text-muted-foreground">From</Label>
+        <Input id="date-from" type="date" className="w-auto" value={dateFrom} onChange={e => { setDateFrom(e.target.value); setVisibleCount(PAGE_SIZE); }} />
+        <Label htmlFor="date-to" className="text-sm text-muted-foreground">To</Label>
+        <Input id="date-to" type="date" className="w-auto" value={dateTo} onChange={e => { setDateTo(e.target.value); setVisibleCount(PAGE_SIZE); }} />
+        {(dateFrom || dateTo) && (
+          <Button variant="ghost" size="sm" onClick={() => { setDateFrom(''); setDateTo(''); setVisibleCount(PAGE_SIZE); }}>
+            Clear
+          </Button>
+        )}
       </div>
 
       <Card className="glass-card">
@@ -237,7 +258,7 @@ const Sales = () => {
               </TableHeader>
               <TableBody>
                 {sales.length === 0 ? (
-                  <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">No sales yet</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center text-muted-foreground">No sales found</TableCell></TableRow>
                 ) : sales.map(sale => (
                   <TableRow key={sale.id}>
                     <TableCell className="text-sm">{format(new Date(sale.sale_date), 'MMM d, yyyy')}</TableCell>
@@ -263,6 +284,11 @@ const Sales = () => {
               </TableBody>
             </Table>
           </div>
+          {sales.length >= visibleCount && (
+            <div className="flex justify-center pt-4">
+              <Button variant="outline" onClick={() => setVisibleCount(v => v + PAGE_SIZE)}>Load more</Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

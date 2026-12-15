@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { ShoppingCart, Plus, Minus, Trash2, Receipt, Package, Share2, ScanBarcode, Lock } from 'lucide-react';
 import { formatUGX } from '@/lib/currency';
+import { escapeHtml } from '@/lib/utils';
 import { format } from 'date-fns';
 import { saveOfflineSale } from '@/lib/offlineDb';
 import BarcodeScanner from '@/components/BarcodeScanner';
@@ -159,7 +160,7 @@ const POS = () => {
         total_amount: i.product.price * i.quantity,
         sale_profit: profitPerItem * i.quantity,
         payment_method: paymentMethod,
-        customer_id: customerId || null,
+        customer_id: customerId && customerId !== 'walk-in' ? customerId : null,
         branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
       };
     });
@@ -168,6 +169,35 @@ const POS = () => {
       for (const sale of inserts) await saveOfflineSale(sale);
       toast({ title: 'Sales saved offline', description: 'Will sync when back online.' });
     } else {
+      // Re-check stock server-side before recording: the quantities in the
+      // cart may be stale (another device sold the same item meanwhile).
+      const { data: fresh, error: stockError } = await supabase
+        .from('products')
+        .select('id, name, stock_quantity')
+        .in('id', cart.map(i => i.product.id));
+      if (stockError) {
+        setProcessing(false);
+        toast({ title: 'Error', description: stockError.message, variant: 'destructive' });
+        return;
+      }
+      const shortages = cart.filter(i => {
+        const current = fresh?.find(p => p.id === i.product.id);
+        return !current || current.stock_quantity < i.quantity;
+      });
+      if (shortages.length > 0) {
+        setProcessing(false);
+        toast({
+          title: 'Not enough stock',
+          description: shortages.map(i => {
+            const current = fresh?.find(p => p.id === i.product.id);
+            return `${i.product.name}: ${current ? current.stock_quantity : 0} left`;
+          }).join(', '),
+          variant: 'destructive',
+        });
+        fetchData();
+        return;
+      }
+
       const { error } = await supabase.from('sales').insert(inserts);
       if (error) {
         setProcessing(false);
@@ -183,7 +213,7 @@ const POS = () => {
     const w = window.open('', '_blank', 'width=400,height=600');
     if (w) {
       const itemsHtml = cart.map(i =>
-        `<div class="row"><span>${i.product.name} x${i.quantity}</span><span>UGX ${(i.product.price * i.quantity).toLocaleString()}</span></div>`
+        `<div class="row"><span>${escapeHtml(i.product.name)} x${i.quantity}</span><span>UGX ${(i.product.price * i.quantity).toLocaleString()}</span></div>`
       ).join('');
       w.document.write(`
         <html><head><title>Receipt</title>
@@ -196,7 +226,7 @@ const POS = () => {
           <p style="text-align:center">${format(new Date(), 'PPp')}</p>
           <hr/>${itemsHtml}<hr/>
           <div class="row total"><span>Total:</span><span>UGX ${cartTotal.toLocaleString()}</span></div>
-          <div class="row"><span>Payment:</span><span>${paymentMethod}</span></div>
+          <div class="row"><span>Payment:</span><span>${escapeHtml(paymentMethod)}</span></div>
           <hr/><p style="text-align:center;font-size:12px">Thank you for your business!</p>
         </body></html>
       `);
@@ -337,6 +367,7 @@ const POS = () => {
               <Select value={customerId} onValueChange={setCustomerId}>
                 <SelectTrigger className="w-full"><SelectValue placeholder="Walk-in customer" /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="walk-in">Walk-in customer</SelectItem>
                   {customers.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
