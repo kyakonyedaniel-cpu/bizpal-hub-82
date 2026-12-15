@@ -58,8 +58,9 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
         "fixed inset-y-0 left-0 z-50 w-64 bg-sidebar border-r border-sidebar-border transform transition-transform lg:translate-x-0 lg:static lg:z-auto",
         sidebarOpen ? "translate-x-0" : "-translate-x-full"
       )}>
-        <div className="flex flex-col h-full">
-          <div className="p-6 flex items-center justify-between">
+        <div className="relative flex flex-col h-full overflow-hidden">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-44 bg-[radial-gradient(ellipse_120%_100%_at_50%_0%,hsl(var(--sidebar-primary)/0.12),transparent_70%)]" aria-hidden="true" />
+          <div className="relative p-6 flex items-center justify-between">
             <Link to="/dashboard" className="flex items-center gap-2.5">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-300 to-emerald-600 font-heading text-sm font-bold text-[#06120C]">S</span>
               <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-accent-foreground">SmartBiz</span>
@@ -69,7 +70,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             </button>
           </div>
 
-          <nav className="flex-1 px-4 space-y-1 overflow-y-auto">
+          <nav className="relative flex-1 px-4 space-y-1 overflow-y-auto">
             {allNavItems.map(({ href, icon: Icon, label }) => {
               const active = location.pathname === href;
               return (
@@ -78,23 +79,32 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   to={href}
                   onClick={() => setSidebarOpen(false)}
                   className={cn(
-                    "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
+                    "group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all",
                     active
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                      ? "bg-primary text-primary-foreground shadow-[0_0_24px_-6px_hsl(var(--primary)/0.7)]"
+                      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:translate-x-0.5"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className={cn("h-4 w-4 transition-transform", !active && "group-hover:scale-110")} />
                   {label}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="p-4 border-t border-sidebar-border">
+          <div className="relative p-4 border-t border-sidebar-border space-y-2">
+            <div className="flex items-center gap-3 rounded-lg bg-sidebar-accent/60 px-3 py-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sidebar-primary font-heading text-xs font-bold text-sidebar-primary-foreground">
+                {(user?.email || 'S').slice(0, 2).toUpperCase()}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-sidebar-accent-foreground">{user?.email}</p>
+                <p className="text-[10px] uppercase tracking-[0.15em] text-sidebar-foreground/70">{isAdmin ? 'Admin' : 'Owner'}</p>
+              </div>
+            </div>
             <button
               onClick={handleSignOut}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent w-full transition-colors"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground w-full transition-colors"
             >
               <LogOut className="h-4 w-4" />
               Sign Out
