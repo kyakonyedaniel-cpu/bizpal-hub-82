@@ -1,9 +1,12 @@
-const CACHE_NAME = 'smartbiz-v2';
+const CACHE_NAME = 'smartbiz-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
-  '/favicon.ico',
+  '/favicon.svg?v=2',
+  '/favicon.ico?v=2',
+  '/icon-192.png?v=2',
+  '/icon-512.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {
