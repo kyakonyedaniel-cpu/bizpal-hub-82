@@ -157,7 +157,7 @@ const Sales = () => {
       />
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-heading font-bold">Sales</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Sales</h1>
           {!planLimits.isPremium && (
             <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
               <Lock className="h-3 w-3" /> Sales: {planLimits.salesCount}/{planLimits.maxSales}

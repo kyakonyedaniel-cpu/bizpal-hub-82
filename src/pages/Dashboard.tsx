@@ -155,10 +155,15 @@ const Dashboard = () => {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-heading font-bold">Dashboard</h1>
+      <div>
+        <p className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.28em] text-primary/80">
+          <span className="font-display italic text-primary/50">01</span>
+          <span className="h-px w-8 bg-primary/30" />
+          Overview
+        </p>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Dashboard</h1>
         {!allBranchesMode && currentBranch && (
-          <span className="text-sm text-muted-foreground flex items-center gap-1">
+          <span className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
             <Building2 className="h-3 w-3" /> {currentBranch.branch_name}
           </span>
         )}
@@ -181,13 +186,13 @@ const Dashboard = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {statCards.map(({ title, value, icon: Icon, color, subtitle }) => (
-          <Card key={title} className="glass-card">
+          <Card key={title} className="glass-card rounded-2xl transition-colors hover:border-primary/30">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+              <CardTitle className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">{title}</CardTitle>
               <Icon className={`h-4 w-4 ${color}`} />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-heading font-bold">{formatUGX(value)}</div>
+              <div className="font-display text-2xl font-medium tracking-tight">{formatUGX(value)}</div>
               {subtitle && <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>}
             </CardContent>
           </Card>

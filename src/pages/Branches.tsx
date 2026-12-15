@@ -78,7 +78,7 @@ const Branches = () => {
         limit={String(planLimits.maxBranches)}
       />
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-2xl font-heading font-bold flex items-center gap-2">
+        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
           <Building2 className="h-6 w-6" /> Branches
         </h1>
         {!planLimits.isPremium && (

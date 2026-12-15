@@ -241,7 +241,7 @@ const Auth = () => {
         <Card className="w-full max-w-md border-border/50 shadow-lg">
           <CardHeader className="text-center">
             <div className="lg:hidden mb-4">
-              <h1 className="text-2xl font-heading font-bold">
+              <h1 className="text-3xl font-bold tracking-tight">
                 <span className="text-primary">Smart</span>Biz
               </h1>
             </div>

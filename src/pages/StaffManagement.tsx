@@ -85,7 +85,7 @@ const StaffManagement = () => {
   return (
     <div className="space-y-6 animate-fade-in max-w-3xl">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-heading font-bold flex items-center gap-2">
+        <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
           <Users className="h-6 w-6" /> Staff Management
         </h1>
         <Dialog open={open} onOpenChange={v => { setOpen(v); if (!v) resetForm(); }}>

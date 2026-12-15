@@ -1,99 +1,103 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=Fraunces:ital,opsz,wght@0,9..144,430;0,9..144,500;1,9..144,430&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  /* Warm editorial ivory theme */
   :root {
-    --background: 210 20% 98%;
-    --foreground: 220 30% 12%;
+    --background: 45 33% 95%;
+    --foreground: 140 20% 8%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 220 30% 12%;
+    --card: 45 40% 98%;
+    --card-foreground: 140 20% 8%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 30% 12%;
+    --popover: 45 40% 98%;
+    --popover-foreground: 140 20% 8%;
 
-    --primary: 160 60% 38%;
+    --primary: 160 84% 30%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 220 25% 94%;
-    --secondary-foreground: 220 30% 12%;
+    --secondary: 45 20% 90%;
+    --secondary-foreground: 140 20% 10%;
 
-    --muted: 220 20% 96%;
-    --muted-foreground: 220 10% 50%;
+    --muted: 45 20% 92%;
+    --muted-foreground: 140 8% 40%;
 
     --accent: 38 92% 55%;
-    --accent-foreground: 220 30% 12%;
+    --accent-foreground: 140 20% 8%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 15% 90%;
-    --input: 220 15% 90%;
-    --ring: 160 60% 38%;
+    --border: 45 15% 85%;
+    --input: 45 15% 85%;
+    --ring: 160 84% 30%;
 
     --radius: 0.75rem;
 
-    --sidebar-background: 220 30% 12%;
-    --sidebar-foreground: 220 10% 85%;
-    --sidebar-primary: 160 60% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 25% 18%;
-    --sidebar-accent-foreground: 220 10% 85%;
-    --sidebar-border: 220 25% 20%;
-    --sidebar-ring: 160 60% 45%;
+    /* The sidebar keeps the ink look in both themes */
+    --sidebar-background: 140 22% 4%;
+    --sidebar-foreground: 140 10% 72%;
+    --sidebar-primary: 158 64% 52%;
+    --sidebar-primary-foreground: 140 22% 4%;
+    --sidebar-accent: 140 15% 10%;
+    --sidebar-accent-foreground: 140 10% 85%;
+    --sidebar-border: 140 12% 14%;
+    --sidebar-ring: 158 64% 52%;
 
-    --success: 160 60% 38%;
+    --success: 160 84% 30%;
     --warning: 38 92% 55%;
     --info: 210 80% 55%;
 
     --font-heading: 'Space Grotesk', sans-serif;
+    --font-display: 'Fraunces', 'Space Grotesk', Georgia, serif;
     --font-body: 'Inter', sans-serif;
   }
 
+  /* Landing-page ink theme */
   .dark {
-    --background: 220 30% 8%;
-    --foreground: 220 10% 92%;
+    --background: 140 20% 3%;
+    --foreground: 53 23% 93%;
 
-    --card: 220 28% 12%;
-    --card-foreground: 220 10% 92%;
+    --card: 140 20% 5%;
+    --card-foreground: 53 23% 93%;
 
-    --popover: 220 28% 12%;
-    --popover-foreground: 220 10% 92%;
+    --popover: 140 20% 5%;
+    --popover-foreground: 53 23% 93%;
 
-    --primary: 160 55% 45%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 158 64% 52%;
+    --primary-foreground: 140 22% 4%;
 
-    --secondary: 220 25% 18%;
-    --secondary-foreground: 220 10% 92%;
+    --secondary: 140 15% 10%;
+    --secondary-foreground: 53 23% 93%;
 
-    --muted: 220 20% 16%;
-    --muted-foreground: 220 10% 55%;
+    --muted: 140 12% 12%;
+    --muted-foreground: 140 10% 58%;
 
-    --accent: 38 85% 50%;
-    --accent-foreground: 220 30% 8%;
+    --accent: 45 93% 65%;
+    --accent-foreground: 140 22% 4%;
 
-    --destructive: 0 65% 48%;
+    --destructive: 0 65% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 20% 20%;
-    --input: 220 20% 20%;
-    --ring: 160 55% 45%;
+    --border: 140 12% 16%;
+    --input: 140 12% 16%;
+    --ring: 158 64% 52%;
 
-    --sidebar-background: 220 35% 6%;
-    --sidebar-foreground: 220 10% 85%;
-    --sidebar-primary: 160 55% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 25% 12%;
-    --sidebar-accent-foreground: 220 10% 85%;
-    --sidebar-border: 220 25% 14%;
-    --sidebar-ring: 160 55% 45%;
+    --sidebar-background: 140 22% 2.5%;
+    --sidebar-foreground: 140 10% 72%;
+    --sidebar-primary: 158 64% 52%;
+    --sidebar-primary-foreground: 140 22% 4%;
+    --sidebar-accent: 140 15% 9%;
+    --sidebar-accent-foreground: 140 10% 85%;
+    --sidebar-border: 140 12% 13%;
+    --sidebar-ring: 158 64% 52%;
 
-    --success: 160 55% 45%;
-    --warning: 38 85% 50%;
-    --info: 210 75% 50%;
+    --success: 158 64% 52%;
+    --warning: 45 93% 65%;
+    --info: 210 75% 60%;
   }
 }
 
@@ -107,13 +111,21 @@
     font-family: var(--font-body);
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+  }
+
+  h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
   }
 }
 
 @layer utilities {
   .glass-card {
-    @apply bg-card/80 backdrop-blur-sm border border-border/50 shadow-sm;
+    @apply bg-card/70 backdrop-blur-md border border-border/60 shadow-sm;
+  }
+  .font-display {
+    font-family: var(--font-display);
   }
 }

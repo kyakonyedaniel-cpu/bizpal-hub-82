@@ -67,7 +67,7 @@ const Customers = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-heading font-bold">Customers</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Customers</h1>
         <Dialog open={open} onOpenChange={v => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-2" />Add Customer</Button>

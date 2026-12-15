@@ -69,7 +69,7 @@ const AdminPayments = () => {
 
   return (
     <div className="space-y-6 animate-fade-in max-w-4xl">
-      <h1 className="text-2xl font-heading font-bold flex items-center gap-2">
+      <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
         <ShieldCheck className="h-6 w-6" /> Admin — Payment Approvals
       </h1>
 

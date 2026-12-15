@@ -60,8 +60,9 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
       )}>
         <div className="flex flex-col h-full">
           <div className="p-6 flex items-center justify-between">
-            <Link to="/dashboard" className="text-xl font-heading font-bold text-sidebar-primary-foreground">
-              <span className="text-sidebar-primary">Smart</span>Biz
+            <Link to="/dashboard" className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-300 to-emerald-600 font-heading text-sm font-bold text-[#06120C]">S</span>
+              <span className="font-heading text-lg font-semibold tracking-tight text-sidebar-accent-foreground">SmartBiz</span>
             </Link>
             <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-sidebar-foreground">
               <X className="h-5 w-5" />
@@ -79,7 +80,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   className={cn(
                     "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
                     active
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                      ? "bg-primary text-primary-foreground shadow-sm"
                       : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                 >
@@ -103,7 +104,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-sm border-b border-border px-4 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border/60 px-4 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden">
               <Menu className="h-5 w-5 text-foreground" />
@@ -111,7 +112,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <span>SmartBiz</span>
               <ChevronRight className="h-3 w-3" />
-              <span className="text-foreground font-medium">{currentPage}</span>
+              <span className="font-display text-base text-foreground">{currentPage}</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -122,8 +123,9 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           </div>
         </header>
         <OfflineSyncBanner />
-        <main className="flex-1 p-4 lg:p-8 overflow-auto">
-          {children}
+        <main className="relative flex-1 p-4 lg:p-8 overflow-auto">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_60%_100%_at_50%_0%,hsl(var(--primary)/0.08),transparent_70%)]" aria-hidden="true" />
+          <div className="relative">{children}</div>
         </main>
       </div>
     </div>

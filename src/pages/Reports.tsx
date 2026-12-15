@@ -239,7 +239,7 @@ const Reports = () => {
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-heading font-bold">Reports & Insights</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Reports & Insights</h1>
         <div className="flex gap-2">
           <Button onClick={exportExcel} variant="outline">
             <FileSpreadsheet className="h-4 w-4 mr-2" /> Export Excel

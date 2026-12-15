@@ -219,7 +219,7 @@ const AIInsights = () => {
             <Brain className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-heading font-bold">AI Insights</h1>
+            <h1 className="text-3xl font-bold tracking-tight">AI Insights</h1>
             <p className="text-sm text-muted-foreground">Smart analysis of your business data</p>
           </div>
         </div>
