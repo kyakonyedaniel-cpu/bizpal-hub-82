@@ -1,6 +1,7 @@
 ﻿{
   "name": "SmartBiz Manager",
   "short_name": "SmartBiz",
+  "id": "/smartbiz-manager-v2",
   "description": "Business management for small businesses in Uganda",
   "start_url": "/",
   "display": "standalone",
