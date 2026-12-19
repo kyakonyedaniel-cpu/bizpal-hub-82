@@ -30,6 +30,7 @@ const Inventory = () => {
     name: '', price: '', cost_price: '', stock_quantity: '', low_stock_threshold: '5', category: '', description: '', branch_id: '', barcode: '',
   });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
   const planLimits = usePlanLimits();
 
   const fetchProducts = async () => {
@@ -46,6 +47,29 @@ const Inventory = () => {
     setForm({ name: '', price: '', cost_price: '', stock_quantity: '', low_stock_threshold: '5', category: '', description: '', branch_id: '', barcode: '' });
     setEditing(null);
     setImageFile(null);
+    setDuplicate(null);
+  };
+
+  /** Warn when the barcode already belongs to one of this user's products. */
+  const checkBarcode = async (barcode: string) => {
+    const code = barcode.trim();
+    if (!user || !code) {
+      setDuplicate(null);
+      return;
+    }
+    let query = supabase.from('products').select('id, name').eq('user_id', user.id).eq('barcode', code).limit(1);
+    if (editing) query = query.neq('id', editing.id);
+    const { data } = await query;
+    setDuplicate(data && data.length > 0 ? { id: data[0].id, name: data[0].name } : null);
+  };
+
+  /** Open the product that already owns this barcode so stock can be topped up. */
+  const openDuplicate = async () => {
+    if (!duplicate) return;
+    const { data } = await supabase.from('products').select('*').eq('id', duplicate.id).single();
+    if (!data) return;
+    setOpen(false);
+    handleEdit(data);
   };
 
   const uploadImage = async (productId: string): Promise<string | null> => {
@@ -61,6 +85,10 @@ const Inventory = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    if (duplicate) {
+      toast({ title: 'Barcode already in use', description: `It belongs to ${duplicate.name}. Open that product instead to add stock.`, variant: 'destructive' });
+      return;
+    }
     setUploading(true);
 
     const payload: any = {
@@ -108,6 +136,7 @@ const Inventory = () => {
 
   const handleEdit = (product: any) => {
     setEditing(product);
+    setDuplicate(null);
     setForm({
       name: product.name,
       price: String(product.price),
@@ -155,6 +184,7 @@ const Inventory = () => {
   const handleBarcodeScan = (barcode: string) => {
     setForm(prev => ({ ...prev, barcode }));
     toast({ title: 'Barcode scanned', description: barcode });
+    checkBarcode(barcode);
   };
 
   return (
@@ -196,11 +226,27 @@ const Inventory = () => {
               <div className="space-y-2">
                 <Label>Barcode</Label>
                 <div className="flex gap-2">
-                  <Input value={form.barcode} onChange={e => setForm({ ...form, barcode: e.target.value })} placeholder="Scan or enter barcode" className="flex-1" />
+                  <Input
+                    value={form.barcode}
+                    onChange={e => { setForm({ ...form, barcode: e.target.value }); if (duplicate) setDuplicate(null); }}
+                    onBlur={() => checkBarcode(form.barcode)}
+                    placeholder="Scan or enter barcode"
+                    className="flex-1"
+                  />
                   <Button type="button" variant="outline" size="icon" onClick={() => setScannerOpen(true)}>
                     <ScanBarcode className="h-4 w-4" />
                   </Button>
                 </div>
+                {duplicate && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2">
+                    <p className="text-xs text-destructive">
+                      Already used by <span className="font-semibold">{duplicate.name}</span>
+                    </p>
+                    <Button type="button" variant="outline" size="sm" onClick={openDuplicate}>
+                      Edit it
+                    </Button>
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <Label>Product Image</Label>
