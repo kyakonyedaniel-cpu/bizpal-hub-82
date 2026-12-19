@@ -86,31 +86,55 @@ const POS = () => {
 
   const cartTotal = cart.reduce((sum, i) => sum + i.product.price * i.quantity, 0);
 
+  const normalizeBarcode = (value: string) => value.trim().toUpperCase();
+
+  /** Match a scanned code against the loaded products, tolerating scanner variants (case, leading zeros). */
+  const findProductByBarcode = (barcode: string) => {
+    const target = normalizeBarcode(barcode);
+    const targetStripped = target.replace(/^0+/, '');
+    return products.find(p => {
+      const stored = normalizeBarcode(p.barcode || '');
+      if (!stored) return false;
+      return stored === target || stored.replace(/^0+/, '') === targetStripped;
+    });
+  };
+
   const handleBarcodeDetected = async (barcode: string) => {
-    // Search for product by barcode
-    const found = products.find(p => (p as any).barcode === barcode);
+    const found = findProductByBarcode(barcode);
     if (found) {
       addToCart(found);
       toast({ title: `Added: ${found.name}` });
+      return;
+    }
+
+    // Nothing in the current view: search the database (other branch, out of
+    // stock, ...) and try common scanner variants of the code.
+    const raw = barcode.trim();
+    const variants = [...new Set([
+      raw,
+      raw.toUpperCase(),
+      raw.replace(/^0+/, ''),
+      `0${raw}`,
+      `00${raw}`,
+    ])].filter(Boolean);
+
+    const { data } = await supabase
+      .from('products')
+      .select('*')
+      .eq('user_id', user!.id)
+      .in('barcode', variants)
+      .limit(1);
+
+    const match = data?.[0];
+    if (match && match.stock_quantity > 0) {
+      addToCart(match);
+      toast({ title: `Added: ${match.name}` });
+    } else if (match) {
+      toast({ title: 'Product out of stock', description: match.name, variant: 'destructive' });
     } else {
-      // Also search in DB for products not in current view (out of stock etc.)
-      const { data } = await (supabase
-        .from('products')
-        .select('*')
-        .eq('user_id', user!.id) as any)
-        .eq('barcode', barcode)
-        .single();
-      
-      if (data && (data as any).stock_quantity > 0) {
-        addToCart(data);
-        toast({ title: `Added: ${(data as any).name}` });
-      } else if (data) {
-        toast({ title: 'Product out of stock', description: (data as any).name, variant: 'destructive' });
-      } else {
-        setScannedBarcode(barcode);
-        setNewProductOpen(true);
-        toast({ title: 'Barcode not found', description: 'Create a new product for this barcode.' });
-      }
+      setScannedBarcode(barcode);
+      setNewProductOpen(true);
+      toast({ title: 'Barcode not found', description: 'Create a new product for this barcode.' });
     }
   };
 
