@@ -15,8 +15,12 @@ const BarcodeScanner = ({ open, onClose, onDetected }: BarcodeScannerProps) => {
   const [manualMode, setManualMode] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [error, setError] = useState('');
+  // Keep the latest callbacks without restarting the camera on every parent render.
+  const callbacks = useRef({ onDetected, onClose });
+  useEffect(() => {
+    callbacks.current = { onDetected, onClose };
+  });
   const scannerRef = useRef<Html5Qrcode | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open || manualMode) return;
@@ -34,15 +38,20 @@ const BarcodeScanner = ({ open, onClose, onDetected }: BarcodeScannerProps) => {
             aspectRatio: 1.5,
           },
           (decodedText) => {
-            onDetected(decodedText);
             scanner?.stop().catch(() => {});
-            onClose();
+            callbacks.current.onDetected(decodedText);
+            callbacks.current.onClose();
           },
-          () => {} // ignore scan failures
+          () => {} // ignore scan failures (no barcode in view yet)
         );
         setError('');
-      } catch (err: any) {
-        setError('Camera access denied or not available. Use manual entry.');
+      } catch (err) {
+        const name = (err as { name?: string })?.name;
+        setError(
+          name === 'NotAllowedError'
+            ? 'Camera permission was denied. Allow camera access in the browser, or enter the barcode manually below.'
+            : 'Camera not available on this device. Enter the barcode manually below.'
+        );
         setManualMode(true);
       }
     };
@@ -54,14 +63,17 @@ const BarcodeScanner = ({ open, onClose, onDetected }: BarcodeScannerProps) => {
       if (scanner?.isScanning) {
         scanner.stop().catch(() => {});
       }
+      // The library leaves its DOM node populated; clear it for the next open.
+      const node = document.getElementById('barcode-reader');
+      if (node) node.innerHTML = '';
     };
-  }, [open, manualMode, onDetected, onClose]);
+  }, [open, manualMode]);
 
   const handleManualSubmit = () => {
     if (manualCode.trim()) {
-      onDetected(manualCode.trim());
+      callbacks.current.onDetected(manualCode.trim());
       setManualCode('');
-      onClose();
+      callbacks.current.onClose();
     }
   };
 
@@ -72,7 +84,7 @@ const BarcodeScanner = ({ open, onClose, onDetected }: BarcodeScannerProps) => {
     setManualMode(false);
     setManualCode('');
     setError('');
-    onClose();
+    callbacks.current.onClose();
   };
 
   return (
@@ -94,6 +106,7 @@ const BarcodeScanner = ({ open, onClose, onDetected }: BarcodeScannerProps) => {
           </div>
         ) : (
           <div className="space-y-3">
+            {error && <p className="text-sm text-destructive">{error}</p>}
             <Input
               placeholder="Enter barcode number..."
               value={manualCode}

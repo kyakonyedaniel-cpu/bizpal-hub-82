@@ -183,8 +183,13 @@ const Inventory = () => {
 
   const handleBarcodeScan = (barcode: string) => {
     setForm(prev => ({ ...prev, barcode }));
-    toast({ title: 'Barcode scanned', description: barcode });
+    toast({ title: 'Barcode added', description: `${barcode} - now complete the product details.` });
     checkBarcode(barcode);
+    // Guide the user to the next required field after the dialog re-renders.
+    setTimeout(() => {
+      if (!form.name.trim()) document.getElementById('product-name')?.focus();
+      else document.getElementById('product-price')?.focus();
+    }, 200);
   };
 
   return (
@@ -221,7 +226,7 @@ const Inventory = () => {
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <Label>Name *</Label>
-                <Input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+                <Input id="product-name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
               </div>
               <div className="space-y-2">
                 <Label>Barcode</Label>
@@ -273,7 +278,7 @@ const Inventory = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Selling Price *</Label>
-                  <Input type="number" step="1" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} required />
+                  <Input id="product-price" type="number" step="1" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} required />
                 </div>
                 <div className="space-y-2">
                   <Label>Cost Price</Label>
