@@ -8,9 +8,11 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy } from 'lucide-react';
+import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy, AlertTriangle, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Link } from 'react-router-dom';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 
 const Settings = () => {
   const { user } = useAuth();
@@ -22,6 +24,11 @@ const Settings = () => {
   const [whatsappReportsEnabled, setWhatsappReportsEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetSales, setResetSales] = useState(true);
+  const [resetExpenses, setResetExpenses] = useState(true);
+  const [resetConfirm, setResetConfirm] = useState('');
+  const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -50,6 +57,35 @@ const Settings = () => {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
     } else {
       toast({ title: 'Settings saved!' });
+    }
+  };
+
+  const handleResetData = async () => {
+    if (!user || resetConfirm.trim().toUpperCase() !== 'RESET' || (!resetSales && !resetExpenses)) return;
+    setResetting(true);
+    try {
+      if (resetSales) {
+        const { error } = await supabase.from('sales').delete().eq('user_id', user.id);
+        if (error) throw error;
+        // The sale counter on the profile is only incremented by a trigger,
+        // so reset it explicitly as well.
+        await supabase.from('profiles').update({ sales_count: 0 }).eq('user_id', user.id);
+      }
+      if (resetExpenses) {
+        const { error } = await supabase.from('expenses').delete().eq('user_id', user.id);
+        if (error) throw error;
+      }
+      toast({ title: 'Dashboard data reset', description: 'Your dashboard totals will now start from zero.' });
+      setResetOpen(false);
+      setResetConfirm('');
+    } catch (err) {
+      toast({
+        title: 'Reset failed',
+        description: err instanceof Error ? err.message : 'Unknown error',
+        variant: 'destructive',
+      });
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -232,6 +268,65 @@ const Settings = () => {
               Manage Subscription
             </Button>
           </Link>
+        </CardContent>
+      </Card>
+      <Card className="glass-card border-destructive/30">
+        <CardHeader>
+          <CardTitle className="font-heading flex items-center gap-2 text-destructive">
+            <AlertTriangle className="h-5 w-5" /> Danger Zone
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <p className="text-sm font-medium">Reset dashboard data</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              Permanently deletes your sales and/or expense records so the dashboard figures
+              (total sales, expenses, net profit, today's sales and profit, weekly profit and
+              sales by payment method) start from zero. Products, customers and branches are kept,
+              and stock is not restored. This cannot be undone.
+            </p>
+          </div>
+
+          <AlertDialog open={resetOpen} onOpenChange={(v) => { setResetOpen(v); if (!v) setResetConfirm(''); }}>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive">
+                <Trash2 className="h-4 w-4 mr-2" /> Reset Dashboard Data
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Reset dashboard data?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The selected records will be permanently deleted. Your dashboard totals will start from zero.
+                  This cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="space-y-3">
+                <label className="flex items-start gap-2.5 text-sm">
+                  <Checkbox checked={resetSales} onCheckedChange={(v) => setResetSales(v === true)} className="mt-0.5" />
+                  <span>Sales records <span className="text-muted-foreground">(sales, profit, today's and weekly figures, payment methods)</span></span>
+                </label>
+                <label className="flex items-start gap-2.5 text-sm">
+                  <Checkbox checked={resetExpenses} onCheckedChange={(v) => setResetExpenses(v === true)} className="mt-0.5" />
+                  <span>Expense records <span className="text-muted-foreground">(total expenses and net profit)</span></span>
+                </label>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Type RESET to confirm</Label>
+                  <Input value={resetConfirm} onChange={e => setResetConfirm(e.target.value)} placeholder="RESET" />
+                </div>
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => { e.preventDefault(); handleResetData(); }}
+                  disabled={resetting || resetConfirm.trim().toUpperCase() !== 'RESET' || (!resetSales && !resetExpenses)}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {resetting ? 'Resetting...' : 'Delete selected data'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </CardContent>
       </Card>
     </div>
