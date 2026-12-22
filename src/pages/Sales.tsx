@@ -17,6 +17,7 @@ import { escapeHtml } from '@/lib/utils';
 import { saveOfflineSale } from '@/lib/offlineDb';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
+import { logAudit } from '@/lib/audit';
 
 const PAYMENT_METHODS = ['Cash', 'MTN MoMo', 'Airtel Money', 'Bank'];
 const PAGE_SIZE = 50;
@@ -100,6 +101,7 @@ const Sales = () => {
         return;
       }
       toast({ title: 'Sale recorded!' });
+      logAudit('create', 'sale', null, { product: product.name, qty, total });
     }
 
     setForm({ product_id: '', quantity: '1', payment_method: 'Cash', customer_id: '', notes: '' });

@@ -14,6 +14,7 @@ import { formatUGX } from '@/lib/currency';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
+import { logAudit } from '@/lib/audit';
 
 const Inventory = () => {
   const { user } = useAuth();
@@ -115,6 +116,7 @@ const Inventory = () => {
         toast({ title: 'Error', description: error.message, variant: 'destructive' });
       } else {
         toast({ title: 'Product updated!' });
+        logAudit('update', 'product', editing.id, { name: payload.name });
         resetForm(); setOpen(false); fetchProducts();
       }
     } else {
@@ -130,6 +132,7 @@ const Inventory = () => {
       }
       setUploading(false);
       toast({ title: 'Product added!' });
+      logAudit('create', 'product', data?.id ?? null, { name: payload.name, price: payload.price });
       resetForm(); setOpen(false); fetchProducts();
     }
   };
@@ -177,6 +180,7 @@ const Inventory = () => {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
     } else {
       toast({ title: 'Product deleted', description: hasLinkedSales ? `Also removed ${count} linked sale(s).` : undefined });
+      logAudit('delete', 'product', id, { removedSales: hasLinkedSales ? count : 0 });
       fetchProducts();
     }
   };

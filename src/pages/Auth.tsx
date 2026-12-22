@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Logo from '@/components/Logo';
-import { BarChart3, TrendingUp, Package, Users, KeyRound, CheckCircle } from 'lucide-react';
+import { BarChart3, TrendingUp, Package, Users, KeyRound, CheckCircle, MailCheck } from 'lucide-react';
 
 /** Simple password policy shared by sign-up and password reset. */
 const passwordChecks = (pw: string) => ({
@@ -56,6 +56,7 @@ const Auth = () => {
   const [referralCode, setReferralCode] = useState(searchParams.get('ref') || '');
   const [loading, setLoading] = useState(false);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -156,7 +157,11 @@ const Auth = () => {
           toast({ title: 'Weak password', description: 'Use at least 8 characters with letters and numbers.', variant: 'destructive' });
           return;
         }
-        const { error, data } = await supabase.auth.signUp({ email, password });
+        const { error, data } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: `${window.location.origin}/auth` },
+        });
         if (error) throw error;
         if (data.user && data.session) {
           if (businessName) {
@@ -183,9 +188,9 @@ const Auth = () => {
           toast({ title: 'Account created!', description: 'Welcome to SmartBiz Manager!' });
           navigate('/dashboard');
         } else {
-          // Email confirmation is required before the first sign-in.
-          toast({ title: 'Confirm your email', description: 'We sent you a confirmation link. Open it, then sign in.' });
-          setIsLogin(true);
+          // Email confirmation is required before the first sign-in,
+          // like a TikTok/Facebook activation email.
+          setAwaitingConfirmation(true);
         }
       }
     } catch (error: any) {
@@ -207,6 +212,25 @@ const Auth = () => {
     { icon: TrendingUp, label: 'Expenses' },
     { icon: Users, label: 'Customers' },
   ];
+
+  const renderAwaitingConfirmation = () => (
+    <div className="space-y-4 text-center">
+      <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+        <MailCheck className="h-6 w-6 text-primary" />
+      </div>
+      <h3 className="font-heading font-semibold text-lg">Confirm your email</h3>
+      <p className="text-sm text-muted-foreground">
+        We sent an activation link to <strong>{email}</strong>. Open it to activate your account, then sign in.
+      </p>
+      <p className="text-xs text-muted-foreground">Nothing in your inbox? Check spam, or resend below.</p>
+      <Button className="w-full" onClick={handleResendConfirmation} disabled={loading}>
+        Resend activation email
+      </Button>
+      <Button variant="ghost" className="w-full" onClick={() => setAwaitingConfirmation(false)}>
+        Back to sign in
+      </Button>
+    </div>
+  );
 
   const renderForgotPassword = () => {
     if (resetStep === 'done') {
@@ -314,16 +338,18 @@ const Auth = () => {
               </h1>
             </div>
             <CardTitle className="text-2xl font-heading">
-              {isForgotPassword ? 'Reset Password' : isLogin ? 'Welcome back' : 'Create your account'}
+              {awaitingConfirmation ? 'Check your inbox' : isForgotPassword ? 'Reset Password' : isLogin ? 'Welcome back' : 'Create your account'}
             </CardTitle>
             <CardDescription>
-              {isForgotPassword
-                ? (resetStep === 'otp' ? 'Verify your identity and set a new password' : 'Enter your email to receive a verification code')
-                : isLogin ? 'Sign in to your dashboard' : 'Start managing your business today'}
+              {awaitingConfirmation
+                ? 'One click and your account is active'
+                : isForgotPassword
+                  ? (resetStep === 'otp' ? 'Verify your identity and set a new password' : 'Enter your email to receive a verification code')
+                  : isLogin ? 'Sign in to your dashboard' : 'Start managing your business today'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {isForgotPassword ? renderForgotPassword() : (
+            {awaitingConfirmation ? renderAwaitingConfirmation() : isForgotPassword ? renderForgotPassword() : (
               <>
                 <form onSubmit={handleSubmit} className="space-y-4">
                   {!isLogin && (

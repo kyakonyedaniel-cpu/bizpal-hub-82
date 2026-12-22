@@ -8,12 +8,16 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy, AlertTriangle, Trash2, ShieldCheck } from 'lucide-react';
+import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy, AlertTriangle, Trash2, ShieldCheck, History } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { Factor } from '@supabase/supabase-js';
+import { logAudit } from '@/lib/audit';
+import type { Json } from '@/integrations/supabase/types';
+
+type AuditEntry = { id: string; action: string; entity: string; created_at: string; details: Json | null };
 
 const Settings = () => {
   const { user } = useAuth();
@@ -35,6 +39,8 @@ const Settings = () => {
   const [mfaEnroll, setMfaEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [mfaBusy, setMfaBusy] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
+  const [auditUnavailable, setAuditUnavailable] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -59,6 +65,19 @@ const Settings = () => {
     if (user) loadMfa();
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from('audit_logs')
+      .select('id, action, entity, created_at, details')
+      .order('created_at', { ascending: false })
+      .limit(20)
+      .then(({ data, error }) => {
+        if (error) { setAuditUnavailable(true); return; }
+        setAuditLogs(data || []);
+      });
+  }, [user]);
+
   const startMfaEnroll = async () => {
     setMfaBusy(true);
     const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'SmartBiz' });
@@ -80,6 +99,7 @@ const Settings = () => {
       return;
     }
     toast({ title: '2FA enabled', description: 'You will be asked for a code at every sign-in.' });
+    logAudit('security', '2fa_enabled');
     setMfaEnroll(null);
     setMfaCode('');
     loadMfa();
@@ -98,6 +118,7 @@ const Settings = () => {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
     } else {
       toast({ title: '2FA disabled' });
+      logAudit('security', '2fa_disabled');
       loadMfa();
     }
   };
@@ -134,6 +155,7 @@ const Settings = () => {
         if (error) throw error;
       }
       toast({ title: 'Dashboard data reset', description: 'Your dashboard totals will now start from zero.' });
+      logAudit('reset', 'dashboard_data', null, { sales: resetSales, expenses: resetExpenses });
       setResetOpen(false);
       setResetConfirm('');
     } catch (err) {
@@ -148,6 +170,7 @@ const Settings = () => {
   };
 
   const handleSignOutEverywhere = async () => {
+    await logAudit('security', 'signout_all_devices');
     const { error } = await supabase.auth.signOut({ scope: 'global' });
     if (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
@@ -367,6 +390,35 @@ const Settings = () => {
           <p className="text-xs text-muted-foreground">
             You are also signed out automatically after 30 minutes without activity.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card className="glass-card">
+        <CardHeader>
+          <CardTitle className="font-heading flex items-center gap-2">
+            <History className="h-5 w-5 text-primary" /> Activity Log
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {auditUnavailable ? (
+            <p className="text-sm text-muted-foreground">
+              The audit log isn't available yet - apply the audit_logs migration to your database to start recording activity.
+            </p>
+          ) : auditLogs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No activity recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {auditLogs.map(entry => (
+                <div key={entry.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2 text-sm">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Badge variant="secondary" className="shrink-0 capitalize">{entry.action}</Badge>
+                    <span className="truncate capitalize">{entry.entity.replace(/_/g, ' ')}</span>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground">{new Date(entry.created_at).toLocaleString()}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 

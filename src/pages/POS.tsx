@@ -17,6 +17,7 @@ import { saveOfflineSale } from '@/lib/offlineDb';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
+import { logAudit } from '@/lib/audit';
 
 const PAYMENT_METHODS = ['Cash', 'MTN MoMo', 'Airtel Money', 'Bank'];
 
@@ -228,6 +229,7 @@ const POS = () => {
         toast({ title: 'Error', description: error.message, variant: 'destructive' });
         return;
       }
+      logAudit('create', 'sale', null, { items: inserts.length, total: cartTotal, payment: paymentMethod });
     }
 
     const itemsList = cart.map(i => `📦 ${i.product.name} x${i.quantity} — ${formatUGX(i.product.price * i.quantity)}`).join('\n');
