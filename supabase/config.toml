@@ -1,4 +1,14 @@
 project_id = "wfdrouqbmyifzrkdnyom"
 
+[auth]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+# New accounts must confirm their email before signing in (activation email).
+enable_confirmations = true
+# Changing email also requires confirmation.
+double_confirm_changes = true
+
 [functions.sync-payments]
 verify_jwt = false
