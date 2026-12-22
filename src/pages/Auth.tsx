@@ -10,6 +10,37 @@ import { useAuth } from '@/contexts/AuthContext';
 import Logo from '@/components/Logo';
 import { BarChart3, TrendingUp, Package, Users, KeyRound, CheckCircle } from 'lucide-react';
 
+/** Simple password policy shared by sign-up and password reset. */
+const passwordChecks = (pw: string) => ({
+  length: pw.length >= 8,
+  letter: /[a-zA-Z]/.test(pw),
+  number: /\d/.test(pw),
+  symbol: /[^a-zA-Z0-9]/.test(pw),
+});
+const isPasswordStrong = (pw: string) => {
+  const c = passwordChecks(pw);
+  return c.length && c.letter && c.number;
+};
+const passwordStrength = (pw: string) => Object.values(passwordChecks(pw)).filter(Boolean).length;
+
+const PasswordMeter = ({ password }: { password: string }) => {
+  if (!password) return null;
+  const strength = passwordStrength(password);
+  const colors = ['bg-destructive', 'bg-destructive', 'bg-warning', 'bg-primary', 'bg-primary'];
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-1">
+        {[0, 1, 2, 3].map(i => (
+          <div key={i} className={`h-1 flex-1 rounded-full ${strength > i ? colors[strength] : 'bg-muted'}`} />
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {isPasswordStrong(password) ? 'Good password ✓' : 'Use at least 8 characters with letters and numbers.'}
+      </p>
+    </div>
+  );
+};
+
 const Auth = () => {
   const [searchParams] = useSearchParams();
   const [isLogin, setIsLogin] = useState(true);
@@ -24,6 +55,7 @@ const Auth = () => {
   const [businessName, setBusinessName] = useState('');
   const [referralCode, setReferralCode] = useState(searchParams.get('ref') || '');
   const [loading, setLoading] = useState(false);
+  const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -63,8 +95,8 @@ const Auth = () => {
       toast({ title: 'Error', description: 'Please enter the 6-digit code.', variant: 'destructive' });
       return;
     }
-    if (newPassword.length < 6) {
-      toast({ title: 'Error', description: 'Password must be at least 6 characters.', variant: 'destructive' });
+    if (!isPasswordStrong(newPassword)) {
+      toast({ title: 'Error', description: 'Use at least 8 characters with letters and numbers.', variant: 'destructive' });
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -96,19 +128,37 @@ const Auth = () => {
     }
   };
 
+  const handleResendConfirmation = async () => {
+    if (!email) {
+      toast({ title: 'Enter your email first', variant: 'destructive' });
+      return;
+    }
+    const { error } = await supabase.auth.resend({ type: 'signup', email });
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    } else {
+      toast({ title: 'Confirmation email sent', description: 'Check your inbox and follow the link, then sign in.' });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     try {
       if (isLogin) {
+        setNeedsConfirmation(false);
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         navigate('/dashboard');
       } else {
+        if (!isPasswordStrong(password)) {
+          toast({ title: 'Weak password', description: 'Use at least 8 characters with letters and numbers.', variant: 'destructive' });
+          return;
+        }
         const { error, data } = await supabase.auth.signUp({ email, password });
         if (error) throw error;
-        if (data.user) {
+        if (data.user && data.session) {
           if (businessName) {
             await supabase.from('profiles').update({ business_name: businessName }).eq('user_id', data.user.id);
           }
@@ -129,11 +179,23 @@ const Auth = () => {
             }
           }
         }
-        toast({ title: 'Account created!', description: 'Welcome to SmartBiz Manager!' });
-        navigate('/dashboard');
+        if (data.session) {
+          toast({ title: 'Account created!', description: 'Welcome to SmartBiz Manager!' });
+          navigate('/dashboard');
+        } else {
+          // Email confirmation is required before the first sign-in.
+          toast({ title: 'Confirm your email', description: 'We sent you a confirmation link. Open it, then sign in.' });
+          setIsLogin(true);
+        }
       }
     } catch (error: any) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      const message = error?.message || 'Something went wrong';
+      if (/confirm/i.test(message)) {
+        setNeedsConfirmation(true);
+        toast({ title: 'Email not confirmed', description: 'Check your inbox for the confirmation link, then sign in.', variant: 'destructive' });
+      } else {
+        toast({ title: 'Error', description: message, variant: 'destructive' });
+      }
     } finally {
       setLoading(false);
     }
@@ -177,7 +239,8 @@ const Auth = () => {
           </div>
           <div className="space-y-2">
             <Label htmlFor="newPassword">New Password</Label>
-            <Input id="newPassword" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" required minLength={6} />
+            <Input id="newPassword" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" required minLength={8} />
+            <PasswordMeter password={newPassword} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirmNewPassword">Confirm New Password</Label>
@@ -298,12 +361,20 @@ const Auth = () => {
                         </button>
                       )}
                     </div>
-                    <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required minLength={6} />
+                    <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required minLength={isLogin ? 6 : 8} />
+                    {!isLogin && <PasswordMeter password={password} />}
                   </div>
                   <Button type="submit" className="w-full" disabled={loading}>
                     {loading ? 'Loading...' : isLogin ? 'Sign In' : 'Create Account'}
                   </Button>
                 </form>
+                {needsConfirmation && (
+                  <div className="mt-4 text-center">
+                    <button type="button" onClick={handleResendConfirmation} className="text-xs text-primary hover:underline">
+                      Resend confirmation email
+                    </button>
+                  </div>
+                )}
                 <div className="mt-6 text-center">
                   <button onClick={() => setIsLogin(!isLogin)} className="text-sm text-muted-foreground hover:text-primary transition-colors">
                     {isLogin ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}

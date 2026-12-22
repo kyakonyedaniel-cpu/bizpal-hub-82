@@ -8,9 +8,9 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy, AlertTriangle, Trash2 } from 'lucide-react';
+import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy, AlertTriangle, Trash2, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 
@@ -18,6 +18,7 @@ const Settings = () => {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
   const [businessName, setBusinessName] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
@@ -86,6 +87,15 @@ const Settings = () => {
       });
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleSignOutEverywhere = async () => {
+    const { error } = await supabase.auth.signOut({ scope: 'global' });
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    } else {
+      navigate('/auth');
     }
   };
 
@@ -210,6 +220,42 @@ const Settings = () => {
             </div>
             <Switch checked={theme === 'dark'} onCheckedChange={toggleTheme} />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className="glass-card">
+        <CardHeader>
+          <CardTitle className="font-heading flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-primary" /> Security
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">Sign out of all devices</p>
+              <p className="text-xs text-muted-foreground">If a phone or computer is lost or stolen, this ends every session - including this one.</p>
+            </div>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" className="shrink-0">Sign out everywhere</Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Sign out of all devices?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Every signed-in device will be logged out, including this one. You will need your email and password to sign in again.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleSignOutEverywhere}>Sign out everywhere</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            You are also signed out automatically after 30 minutes without activity.
+          </p>
         </CardContent>
       </Card>
 

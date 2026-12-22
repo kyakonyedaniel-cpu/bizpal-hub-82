@@ -39,6 +39,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => subscription.unsubscribe();
   }, []);
 
+  // Automatic session expiry: sign out after 30 minutes without activity.
+  useEffect(() => {
+    if (!user) return;
+    const LIMIT_MS = 30 * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout>;
+    const reset = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { supabase.auth.signOut(); }, LIMIT_MS);
+    };
+    const events: (keyof WindowEventMap)[] = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach(event => window.addEventListener(event, reset, { passive: true, capture: true }));
+    reset();
+    return () => {
+      clearTimeout(timer);
+      events.forEach(event => window.removeEventListener(event, reset, true));
+    };
+  }, [user]);
+
   const signOut = async () => {
     await supabase.auth.signOut();
   };
