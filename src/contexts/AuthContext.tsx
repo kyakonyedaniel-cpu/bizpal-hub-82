@@ -6,6 +6,8 @@ interface AuthContextType {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  /** True when the account has 2FA enabled but the code hasn't been entered yet. */
+  needsMfa: boolean;
   signOut: () => Promise<void>;
 }
 
@@ -13,6 +15,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   session: null,
   loading: true,
+  needsMfa: false,
   signOut: async () => {},
 });
 
@@ -22,18 +25,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [needsMfa, setNeedsMfa] = useState(false);
 
   useEffect(() => {
+    const checkMfa = async () => {
+      const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      setNeedsMfa(!!data && data.currentLevel === 'aal1' && data.nextLevel === 'aal2');
+    };
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
+      // Deferred: never call supabase from inside this callback directly.
+      setTimeout(checkMfa, 0);
     });
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
+      checkMfa();
     });
 
     return () => subscription.unsubscribe();
@@ -62,7 +74,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, needsMfa, signOut }}>
       {children}
     </AuthContext.Provider>
   );

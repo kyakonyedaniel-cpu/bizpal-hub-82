@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
+import type { Factor } from '@supabase/supabase-js';
 
 const Settings = () => {
   const { user } = useAuth();
@@ -30,6 +31,10 @@ const Settings = () => {
   const [resetExpenses, setResetExpenses] = useState(true);
   const [resetConfirm, setResetConfirm] = useState('');
   const [resetting, setResetting] = useState(false);
+  const [mfaFactors, setMfaFactors] = useState<Factor[]>([]);
+  const [mfaEnroll, setMfaEnroll] = useState<{ id: string; qr: string; secret: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaBusy, setMfaBusy] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -44,6 +49,58 @@ const Settings = () => {
     };
     fetch();
   }, [user]);
+
+  const loadMfa = async () => {
+    const { data } = await supabase.auth.mfa.listFactors();
+    setMfaFactors((data?.totp || []).filter(f => f.status === 'verified'));
+  };
+
+  useEffect(() => {
+    if (user) loadMfa();
+  }, [user]);
+
+  const startMfaEnroll = async () => {
+    setMfaBusy(true);
+    const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'SmartBiz' });
+    setMfaBusy(false);
+    if (error || !data) {
+      toast({ title: 'Error', description: error?.message || 'Could not start 2FA setup.', variant: 'destructive' });
+      return;
+    }
+    setMfaEnroll({ id: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+  };
+
+  const verifyMfaEnroll = async () => {
+    if (!mfaEnroll) return;
+    setMfaBusy(true);
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: mfaEnroll.id, code: mfaCode });
+    setMfaBusy(false);
+    if (error) {
+      toast({ title: 'Invalid code', description: error.message, variant: 'destructive' });
+      return;
+    }
+    toast({ title: '2FA enabled', description: 'You will be asked for a code at every sign-in.' });
+    setMfaEnroll(null);
+    setMfaCode('');
+    loadMfa();
+  };
+
+  const cancelMfaEnroll = async () => {
+    if (mfaEnroll) await supabase.auth.mfa.unenroll({ factorId: mfaEnroll.id });
+    setMfaEnroll(null);
+    setMfaCode('');
+    loadMfa();
+  };
+
+  const disableMfa = async (factorId: string) => {
+    const { error } = await supabase.auth.mfa.unenroll({ factorId });
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+    } else {
+      toast({ title: '2FA disabled' });
+      loadMfa();
+    }
+  };
 
   const handleSave = async () => {
     if (!user || !profile) return;
@@ -252,6 +309,60 @@ const Settings = () => {
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
+          </div>
+
+          <div className="border-t border-border/60 pt-4 space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  Two-factor authentication
+                  {mfaFactors.length > 0 && <Badge className="bg-primary/15 text-primary hover:bg-primary/15">Enabled</Badge>}
+                </p>
+                <p className="text-xs text-muted-foreground">Ask for a 6-digit code from your authenticator app when signing in.</p>
+              </div>
+              {mfaFactors.length === 0 ? (
+                <Button variant="outline" className="shrink-0" onClick={startMfaEnroll} disabled={mfaBusy || !!mfaEnroll}>
+                  Enable 2FA
+                </Button>
+              ) : (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="outline" className="shrink-0">Disable</Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Disable two-factor authentication?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Your account will be protected by your password only.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => disableMfa(mfaFactors[0].id)}>Disable 2FA</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+            </div>
+
+            {mfaEnroll && (
+              <div className="space-y-3 rounded-lg border border-border/60 bg-muted/30 p-4">
+                <p className="text-sm font-medium">1. Scan this QR code with your authenticator app</p>
+                <div className="flex flex-wrap items-center gap-4">
+                  <img src={mfaEnroll.qr} alt="2FA QR code" className="h-40 w-40 rounded-lg bg-white p-2" />
+                  <div className="text-xs text-muted-foreground">
+                    Can't scan? Enter this key manually:
+                    <code className="mt-1 block break-all rounded bg-background px-2 py-1 font-mono text-sm">{mfaEnroll.secret}</code>
+                  </div>
+                </div>
+                <p className="text-sm font-medium">2. Enter the 6-digit code shown in the app</p>
+                <div className="flex max-w-xs gap-2">
+                  <Input value={mfaCode} onChange={e => setMfaCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" maxLength={6} inputMode="numeric" />
+                  <Button onClick={verifyMfaEnroll} disabled={mfaBusy || mfaCode.length < 6}>Verify</Button>
+                </div>
+                <Button variant="ghost" size="sm" onClick={cancelMfaEnroll}>Cancel</Button>
+              </div>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
             You are also signed out automatically after 30 minutes without activity.
