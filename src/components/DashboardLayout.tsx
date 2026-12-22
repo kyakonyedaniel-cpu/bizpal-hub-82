@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils';
 import BranchSelector from '@/components/BranchSelector';
 import OfflineSyncBanner from '@/components/OfflineSyncBanner';
 import Logo from '@/components/Logo';
+import { useRole } from '@/hooks/useRole';
+import { canAccess, roleLabel } from '@/lib/permissions';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -36,11 +38,13 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { role } = useRole();
   const isAdmin = user?.email === ADMIN_EMAIL;
 
   const allNavItems = isAdmin
     ? [...navItems, { href: '/admin/payments', icon: ShieldCheck, label: 'Admin Panel' }]
     : navItems;
+  const visibleNavItems = allNavItems.filter(item => canAccess(role, item.href));
 
   const handleSignOut = async () => {
     await signOut();
@@ -72,7 +76,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           </div>
 
           <nav className="relative flex-1 px-4 space-y-1 overflow-y-auto">
-            {allNavItems.map(({ href, icon: Icon, label }) => {
+            {visibleNavItems.map(({ href, icon: Icon, label }) => {
               const active = location.pathname === href;
               return (
                 <Link
@@ -100,7 +104,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-sidebar-accent-foreground">{user?.email}</p>
-                <p className="text-[10px] uppercase tracking-[0.15em] text-sidebar-foreground/70">{isAdmin ? 'Admin' : 'Owner'}</p>
+                <p className="text-[10px] uppercase tracking-[0.15em] text-sidebar-foreground/70">{roleLabel(role)}</p>
               </div>
             </div>
             <button
