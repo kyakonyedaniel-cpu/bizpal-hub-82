@@ -49,8 +49,8 @@ const Eyebrow = ({ n, children }: { n: string; children: ReactNode }) => (
 );
 
 const Index = () => {
-  // Dark remains the default; the toggle only changes the landing page.
-  const [light, setLight] = useState(false);
+  // Light is the default; the toggle switches to the ink theme.
+  const [light, setLight] = useState(true);
 
   const installApp = (device: 'desktop' | 'mobile') => {
     const prompt = window.deferredPrompt;
