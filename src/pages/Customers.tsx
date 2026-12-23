@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Pencil, Trash2, Eye } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatUGX } from '@/lib/currency';
+import { cacheRows, customerCacheKey, getCachedRows, getPendingUpserts, mergePendingById, queueUpsert } from '@/lib/offlineDb';
 
 const Customers = () => {
   const { user } = useAuth();
@@ -21,11 +22,18 @@ const Customers = () => {
   const [viewCustomer, setViewCustomer] = useState<any>(null);
   const [customerSales, setCustomerSales] = useState<any[]>([]);
   const [form, setForm] = useState({ name: '', phone: '', email: '', notes: '' });
+  const [pendingCustomerIds, setPendingCustomerIds] = useState<Set<string>>(new Set());
 
   const fetchCustomers = async () => {
     if (!user) return;
-    const { data } = await supabase.from('customers').select('*').eq('user_id', user.id).order('name');
-    setCustomers(data || []);
+    const cacheKey = customerCacheKey(user.id);
+    const { data, error } = await supabase.from('customers').select('*').eq('user_id', user.id).order('name');
+    let rows = data ?? getCachedRows<NonNullable<typeof data>[number]>(cacheKey);
+    if (data && !error) cacheRows(cacheKey, data);
+    const pending = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    setPendingCustomerIds(new Set(pending.map(p => String(p.id))));
+    rows = mergePendingById(rows, pending).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    setCustomers(rows);
   };
 
   useEffect(() => { fetchCustomers(); }, [user]);
@@ -35,7 +43,20 @@ const Customers = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    const payload = { ...form, user_id: user.id, email: form.email || null, notes: form.notes || null };
+    const payload: any = {
+      ...form,
+      id: editing?.id ?? crypto.randomUUID(),
+      user_id: user.id,
+      phone: form.phone || null,
+      email: form.email || null,
+      notes: form.notes || null,
+    };
+    if (!navigator.onLine) {
+      await queueUpsert('customers', payload);
+      toast({ title: editing ? 'Customer saved on this device' : 'Customer saved offline', description: 'It will sync when you are back online.' });
+      resetForm(); setOpen(false); fetchCustomers();
+      return;
+    }
     const { error } = editing
       ? await supabase.from('customers').update(payload).eq('id', editing.id)
       : await supabase.from('customers').insert(payload);
@@ -54,6 +75,10 @@ const Customers = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!navigator.onLine) {
+      toast({ title: 'You are offline', description: 'Reconnect to delete customers.', variant: 'destructive' });
+      return;
+    }
     await supabase.from('customers').delete().eq('id', id);
     fetchCustomers();
   };
@@ -133,7 +158,12 @@ const Customers = () => {
                   <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground">No customers yet</TableCell></TableRow>
                 ) : customers.map(c => (
                   <TableRow key={c.id}>
-                    <TableCell className="font-medium">{c.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {c.name}
+                      {pendingCustomerIds.has(c.id) && (
+                        <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning">Pending sync</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-sm">{c.phone || '—'}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{c.email || '—'}</TableCell>
                     <TableCell>

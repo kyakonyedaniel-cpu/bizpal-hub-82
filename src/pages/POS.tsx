@@ -13,7 +13,7 @@ import { ShoppingCart, Plus, Minus, Trash2, Receipt, Package, Share2, ScanBarcod
 import { formatUGX } from '@/lib/currency';
 import { escapeHtml } from '@/lib/utils';
 import { format } from 'date-fns';
-import { saveOfflineSale } from '@/lib/offlineDb';
+import { saveOfflineSale, queueUpsert, cacheRows, customerCacheKey, getCachedRows, getPendingUpserts, mergePendingById, productCacheKey } from '@/lib/offlineDb';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
@@ -46,14 +46,33 @@ const POS = () => {
   const planLimits = usePlanLimits();
   const fetchData = async () => {
     if (!user) return;
+    const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
+    const prodKey = productCacheKey(user.id, scope);
+    const custKey = customerCacheKey(user.id);
     let pQuery = supabase.from('products').select('*').eq('user_id', user.id).gt('stock_quantity', 0).order('name');
     if (!allBranchesMode && currentBranch) pQuery = pQuery.eq('branch_id', currentBranch.id);
     const [p, c] = await Promise.all([
       pQuery,
       supabase.from('customers').select('*').eq('user_id', user.id),
     ]);
-    setProducts(p.data || []);
-    setCustomers(c.data || []);
+
+    let productRows = p.data ?? getCachedRows<NonNullable<typeof p.data>[number]>(prodKey);
+    if (p.data && !p.error) cacheRows(prodKey, p.data);
+    let customerRows = c.data ?? getCachedRows<NonNullable<typeof c.data>[number]>(custKey);
+    if (c.data && !c.error) cacheRows(custKey, c.data);
+
+    const pendingProducts = await getPendingUpserts('products').catch(() => [] as Record<string, unknown>[]);
+    const scopedPending = scope === 'all' ? pendingProducts : pendingProducts.filter(x => x.branch_id === scope);
+    productRows = mergePendingById(productRows, scopedPending)
+      .filter(x => Number(x.stock_quantity) > 0)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+    const pendingCustomers = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    customerRows = mergePendingById(customerRows, pendingCustomers)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+    setProducts(productRows);
+    setCustomers(customerRows);
   };
 
   useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode]);
@@ -146,6 +165,7 @@ const POS = () => {
       return;
     }
     const payload = {
+      id: crypto.randomUUID(),
       name: newProductForm.name,
       price: parseFloat(newProductForm.price) || 0,
       cost_price: parseFloat(newProductForm.cost_price) || 0,
@@ -154,6 +174,17 @@ const POS = () => {
       user_id: user.id,
       branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
     } as any;
+
+    if (!navigator.onLine) {
+      await queueUpsert('products', payload);
+      toast({ title: 'Product saved offline', description: 'It will sync when you are back online.' });
+      setNewProductOpen(false);
+      setNewProductForm({ name: '', price: '', cost_price: '', stock_quantity: '' });
+      setScannedBarcode('');
+      fetchData();
+      if ((payload as any).stock_quantity > 0) addToCart(payload);
+      return;
+    }
 
     const { data, error } = await supabase.from('products').insert(payload).select().single();
     if (error) {
@@ -178,6 +209,7 @@ const POS = () => {
     const inserts = cart.map(i => {
       const profitPerItem = Number(i.product.price) - Number(i.product.cost_price || 0);
       return {
+        id: crypto.randomUUID(),
         user_id: user.id,
         product_id: i.product.id,
         quantity: i.quantity,

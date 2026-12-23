@@ -15,6 +15,7 @@ import BarcodeScanner from '@/components/BarcodeScanner';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
 import { logAudit } from '@/lib/audit';
+import { cacheRows, getCachedRows, getPendingUpserts, inventoryCacheKey, mergePendingById, queueUpsert } from '@/lib/offlineDb';
 
 const Inventory = () => {
   const { user } = useAuth();
@@ -32,14 +33,25 @@ const Inventory = () => {
   });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
+  const [pendingProductIds, setPendingProductIds] = useState<Set<string>>(new Set());
   const planLimits = usePlanLimits();
 
   const fetchProducts = async () => {
     if (!user) return;
+    const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
+    const cacheKey = inventoryCacheKey(user.id, scope);
     let query = supabase.from('products').select('*').eq('user_id', user.id).order('name');
     if (!allBranchesMode && currentBranch) query = query.eq('branch_id', currentBranch.id);
-    const { data } = await query;
-    setProducts(data || []);
+    const { data, error } = await query;
+
+    let rows = data ?? getCachedRows<NonNullable<typeof data>[number]>(cacheKey);
+    if (data && !error) cacheRows(cacheKey, data);
+
+    const pending = await getPendingUpserts('products').catch(() => [] as Record<string, unknown>[]);
+    const scopedPending = scope === 'all' ? pending : pending.filter(p => p.branch_id === scope);
+    setPendingProductIds(new Set(scopedPending.map(p => String(p.id))));
+    rows = mergePendingById(rows, scopedPending).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    setProducts(rows);
   };
 
   useEffect(() => { fetchProducts(); }, [user, currentBranch, allBranchesMode]);
@@ -93,6 +105,7 @@ const Inventory = () => {
     setUploading(true);
 
     const payload: any = {
+      id: editing?.id ?? crypto.randomUUID(),
       name: form.name,
       price: parseFloat(form.price) || 0,
       cost_price: parseFloat(form.cost_price) || 0,
@@ -104,6 +117,14 @@ const Inventory = () => {
       user_id: user.id,
       branch_id: form.branch_id || ((!allBranchesMode && currentBranch) ? currentBranch.id : null),
     };
+
+    if (!navigator.onLine) {
+      await queueUpsert('products', payload);
+      setUploading(false);
+      toast({ title: editing ? 'Product saved on this device' : 'Product saved offline', description: 'It will sync when you are back online.' });
+      resetForm(); setOpen(false); fetchProducts();
+      return;
+    }
 
     if (editing) {
       if (imageFile) {
@@ -156,6 +177,10 @@ const Inventory = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!navigator.onLine) {
+      toast({ title: 'You are offline', description: 'Reconnect to delete products.', variant: 'destructive' });
+      return;
+    }
     // Check if product has linked sales
     const { count } = await supabase.from('sales').select('id', { count: 'exact', head: true }).eq('product_id', id);
     
@@ -352,7 +377,12 @@ const Inventory = () => {
                         </div>
                       )}
                     </TableCell>
-                    <TableCell className="font-medium">{p.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {p.name}
+                      {pendingProductIds.has(p.id) && (
+                        <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning">Pending sync</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground font-mono">{(p as any).barcode || '—'}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{p.category || '—'}</TableCell>
                     <TableCell className="font-heading">{formatUGX(Number(p.price))}</TableCell>

@@ -14,7 +14,7 @@ import { Plus, Printer, Share2, Lock } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatUGX } from '@/lib/currency';
 import { escapeHtml } from '@/lib/utils';
-import { saveOfflineSale } from '@/lib/offlineDb';
+import { saveOfflineSale, cacheRows, customerCacheKey, getCachedRows, getPendingUpserts, mergePendingById, productCacheKey } from '@/lib/offlineDb';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
 import { logAudit } from '@/lib/audit';
@@ -55,8 +55,25 @@ const Sales = () => {
 
     const [s, p, c] = await Promise.all([salesQ, productsQ, customersQ]);
     setSales(s.data || []);
-    setProducts(p.data || []);
-    setCustomers(c.data || []);
+
+    const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
+    const prodKey = productCacheKey(user.id, scope);
+    const custKey = customerCacheKey(user.id);
+
+    let productRows = p.data ?? getCachedRows<NonNullable<typeof p.data>[number]>(prodKey);
+    if (p.data && !p.error) cacheRows(prodKey, p.data);
+    let customerRows = c.data ?? getCachedRows<NonNullable<typeof c.data>[number]>(custKey);
+    if (c.data && !c.error) cacheRows(custKey, c.data);
+
+    const pendingProducts = await getPendingUpserts('products').catch(() => [] as Record<string, unknown>[]);
+    const scopedPending = scope === 'all' ? pendingProducts : pendingProducts.filter(x => x.branch_id === scope);
+    productRows = mergePendingById(productRows, scopedPending).filter(x => Number(x.stock_quantity) > 0);
+
+    const pendingCustomers = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    customerRows = mergePendingById(customerRows, pendingCustomers);
+
+    setProducts(productRows);
+    setCustomers(customerRows);
   };
 
   useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode, visibleCount, dateFrom, dateTo]);
@@ -79,6 +96,7 @@ const Sales = () => {
     const saleProfit = profitPerItem * qty;
 
     const saleData: any = {
+      id: crypto.randomUUID(),
       user_id: user.id,
       product_id: form.product_id,
       quantity: qty,

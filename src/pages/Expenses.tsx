@@ -12,7 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatUGX } from '@/lib/currency';
-import { saveOfflineExpense } from '@/lib/offlineDb';
+import { saveOfflineExpense, getOfflineExpenses, cacheRows, getCachedRows, expenseCacheKey } from '@/lib/offlineDb';
 
 const CATEGORIES = ['Rent', 'Utilities', 'Supplies', 'Transport', 'Marketing', 'Salaries', 'Other'];
 
@@ -21,15 +21,39 @@ const Expenses = () => {
   const { currentBranch, allBranchesMode } = useBranch();
   const { toast } = useToast();
   const [expenses, setExpenses] = useState<any[]>([]);
+  const [pendingExpenseIds, setPendingExpenseIds] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', amount: '', category: 'Other', expense_date: format(new Date(), 'yyyy-MM-dd'), notes: '' });
 
   const fetchExpenses = async () => {
     if (!user) return;
+    const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
+    const cacheKey = expenseCacheKey(user.id, scope);
     let query = supabase.from('expenses').select('*').eq('user_id', user.id).order('expense_date', { ascending: false });
     if (!allBranchesMode && currentBranch) query = query.eq('branch_id', currentBranch.id);
-    const { data } = await query;
-    setExpenses(data || []);
+    const { data, error } = await query;
+
+    let rows = data ?? getCachedRows<NonNullable<typeof data>[number]>(cacheKey);
+    if (data && !error) cacheRows(cacheKey, data);
+
+    const pendingRaw = await getOfflineExpenses().catch(() => []);
+    const pendingRows = pendingRaw
+      .map((e, i) => ({ ...e, id: typeof e.id === 'string' ? e.id : `offline-${i}` }))
+      .filter(e => scope === 'all' || (e as any).branch_id === scope);
+    const pendingIds = new Set<string>();
+    for (const pending of pendingRows) {
+      const alreadySynced = rows.some(r =>
+        r.id === pending.id ||
+        (r.name === pending.name && Number(r.amount) === Number(pending.amount) && String(r.expense_date).slice(0, 10) === String(pending.expense_date).slice(0, 10))
+      );
+      if (!alreadySynced) {
+        rows = [...rows, pending];
+        pendingIds.add(String(pending.id));
+      }
+    }
+    setPendingExpenseIds(pendingIds);
+    rows.sort((a, b) => String(b.expense_date).localeCompare(String(a.expense_date)));
+    setExpenses(rows);
   };
 
   useEffect(() => { fetchExpenses(); }, [user, currentBranch, allBranchesMode]);
@@ -39,6 +63,7 @@ const Expenses = () => {
     if (!user) return;
 
     const expenseData: any = {
+      id: crypto.randomUUID(),
       user_id: user.id,
       name: form.name,
       amount: parseFloat(form.amount) || 0,
@@ -66,6 +91,10 @@ const Expenses = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!navigator.onLine) {
+      toast({ title: 'You are offline', description: 'Reconnect to delete expenses.', variant: 'destructive' });
+      return;
+    }
     await supabase.from('expenses').delete().eq('id', id);
     fetchExpenses();
   };
@@ -133,7 +162,12 @@ const Expenses = () => {
                 ) : expenses.map(exp => (
                   <TableRow key={exp.id}>
                     <TableCell className="text-sm">{format(new Date(exp.expense_date), 'MMM d, yyyy')}</TableCell>
-                    <TableCell className="font-medium">{exp.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {exp.name}
+                      {pendingExpenseIds.has(exp.id) && (
+                        <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-medium text-warning">Pending sync</span>
+                      )}
+                    </TableCell>
                     <TableCell><span className="text-xs bg-secondary px-2 py-1 rounded-full">{exp.category}</span></TableCell>
                     <TableCell className="font-heading font-semibold">{formatUGX(Number(exp.amount))}</TableCell>
                     <TableCell>

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getOfflineSales, getOfflineExpenses, clearOfflineSales, clearOfflineExpenses } from '@/lib/offlineDb';
+import { getPendingSummary } from '@/lib/offlineDb';
+import { syncPending } from '@/lib/offlineSync';
 import { useToast } from '@/hooks/use-toast';
 import { WifiOff, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,57 +11,55 @@ const OfflineSyncBanner = () => {
   const { toast } = useToast();
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [pendingCount, setPendingCount] = useState(0);
+  const [failedCount, setFailedCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const syncingRef = useRef(false);
+
+  const refreshCounts = useCallback(async () => {
+    const summary = await getPendingSummary().catch(() => ({ total: 0, failed: 0 }));
+    setPendingCount(summary.total);
+    setFailedCount(summary.failed);
+    return summary;
+  }, []);
+
+  const runSync = useCallback(async () => {
+    if (!user || syncingRef.current || !navigator.onLine) return;
+    syncingRef.current = true;
+    setSyncing(true);
+    const result = await syncPending().finally(() => {
+      syncingRef.current = false;
+      setSyncing(false);
+    });
+    await refreshCounts();
+    if (result.synced > 0) {
+      toast({ title: 'Offline data synced!', description: `${result.synced} record${result.synced === 1 ? '' : 's'} uploaded.` });
+    }
+    if (result.failed > 0) {
+      toast({
+        title: 'Some records could not sync',
+        description: `${result.failed} record${result.failed === 1 ? '' : 's'} will be retried when you tap Sync Now.`,
+        variant: 'destructive',
+      });
+    }
+  }, [user, refreshCounts, toast]);
 
   useEffect(() => {
+    if (!user) return;
     const goOffline = () => setIsOffline(true);
     const goOnline = () => {
       setIsOffline(false);
-      syncData();
+      runSync();
     };
     window.addEventListener('offline', goOffline);
     window.addEventListener('online', goOnline);
-    checkPending();
+    refreshCounts().then(summary => {
+      if (navigator.onLine && summary.total > 0) runSync();
+    });
     return () => {
       window.removeEventListener('offline', goOffline);
       window.removeEventListener('online', goOnline);
     };
-  }, [user]);
-
-  const checkPending = async () => {
-    const sales = await getOfflineSales();
-    const expenses = await getOfflineExpenses();
-    setPendingCount(sales.length + expenses.length);
-  };
-
-  const syncData = async () => {
-    if (!user || syncing) return;
-    setSyncing(true);
-
-    const sales = await getOfflineSales();
-    const expenses = await getOfflineExpenses();
-
-    if (sales.length > 0) {
-      const cleaned = sales.map(({ id, _offline, _timestamp, ...rest }) => rest);
-      const { error } = await supabase.from('sales').insert(cleaned);
-      if (!error) await clearOfflineSales();
-      else console.error('Sync sales error:', error);
-    }
-
-    if (expenses.length > 0) {
-      const cleaned = expenses.map(({ id, _offline, _timestamp, ...rest }) => rest);
-      const { error } = await supabase.from('expenses').insert(cleaned);
-      if (!error) await clearOfflineExpenses();
-      else console.error('Sync expenses error:', error);
-    }
-
-    setSyncing(false);
-    await checkPending();
-
-    if (sales.length + expenses.length > 0) {
-      toast({ title: 'Offline data synced!', description: `${sales.length} sales and ${expenses.length} expenses uploaded.` });
-    }
-  };
+  }, [user, refreshCounts, runSync]);
 
   if (!isOffline && pendingCount === 0) return null;
 
@@ -71,17 +69,20 @@ const OfflineSyncBanner = () => {
         {isOffline ? (
           <>
             <WifiOff className="h-4 w-4" />
-            <span>You're offline. Data will sync when connected.</span>
+            <span>You're offline. Changes are saved on this device and will sync when connected.</span>
           </>
         ) : (
           <>
             <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-            <span>{pendingCount} records pending sync</span>
+            <span>
+              {pendingCount} record{pendingCount === 1 ? '' : 's'} pending sync
+              {failedCount > 0 ? ` · ${failedCount} could not sync` : ''}
+            </span>
           </>
         )}
       </div>
       {!isOffline && pendingCount > 0 && (
-        <Button variant="outline" size="sm" onClick={syncData} disabled={syncing}>
+        <Button variant="outline" size="sm" onClick={runSync} disabled={syncing}>
           {syncing ? 'Syncing...' : 'Sync Now'}
         </Button>
       )}
