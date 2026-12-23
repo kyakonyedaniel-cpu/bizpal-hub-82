@@ -63,11 +63,18 @@ const Inventory = () => {
     setDuplicate(null);
   };
 
-  /** Warn when the barcode already belongs to one of this user's products. */
+  /** Warn when the barcode already belongs to one of this user's products (including ones still pending sync). */
   const checkBarcode = async (barcode: string) => {
     const code = barcode.trim();
     if (!user || !code) {
       setDuplicate(null);
+      return;
+    }
+    const normalize = (value: string) => value.trim().toUpperCase().replace(/^0+/, '');
+    const target = normalize(code);
+    const local = products.find(p => p.id !== editing?.id && p.barcode && normalize(String(p.barcode)) === target);
+    if (local) {
+      setDuplicate({ id: local.id, name: local.name });
       return;
     }
     let query = supabase.from('products').select('id, name').eq('user_id', user.id).eq('barcode', code).limit(1);
@@ -102,15 +109,28 @@ const Inventory = () => {
       toast({ title: 'Barcode already in use', description: `It belongs to ${duplicate.name}. Open that product instead to add stock.`, variant: 'destructive' });
       return;
     }
+    const priceValue = parseFloat(form.price);
+    const costValue = form.cost_price === '' ? 0 : parseFloat(form.cost_price);
+    const stockValue = parseInt(form.stock_quantity || '0', 10);
+    const thresholdValue = parseInt(form.low_stock_threshold || '5', 10);
+    if (
+      Number.isNaN(priceValue) || priceValue < 0 ||
+      Number.isNaN(costValue) || costValue < 0 ||
+      Number.isNaN(stockValue) || stockValue < 0 ||
+      Number.isNaN(thresholdValue) || thresholdValue < 0
+    ) {
+      toast({ title: 'Invalid values', description: 'Price, cost, stock and low-stock alert must be 0 or more.', variant: 'destructive' });
+      return;
+    }
     setUploading(true);
 
     const payload: any = {
       id: editing?.id ?? crypto.randomUUID(),
       name: form.name,
-      price: parseFloat(form.price) || 0,
-      cost_price: parseFloat(form.cost_price) || 0,
-      stock_quantity: parseInt(form.stock_quantity) || 0,
-      low_stock_threshold: parseInt(form.low_stock_threshold) || 5,
+      price: priceValue,
+      cost_price: costValue,
+      stock_quantity: Math.trunc(stockValue),
+      low_stock_threshold: Math.trunc(thresholdValue),
       category: form.category || null,
       description: form.description || null,
       barcode: form.barcode || null,
@@ -307,21 +327,21 @@ const Inventory = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Selling Price *</Label>
-                  <Input id="product-price" type="number" step="1" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} required />
+                  <Input id="product-price" type="number" step="1" min="0" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} required />
                 </div>
                 <div className="space-y-2">
                   <Label>Cost Price</Label>
-                  <Input type="number" step="1" value={form.cost_price} onChange={e => setForm({ ...form, cost_price: e.target.value })} />
+                  <Input type="number" step="1" min="0" value={form.cost_price} onChange={e => setForm({ ...form, cost_price: e.target.value })} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Stock Quantity</Label>
-                  <Input type="number" value={form.stock_quantity} onChange={e => setForm({ ...form, stock_quantity: e.target.value })} />
+                  <Input type="number" min="0" step="1" value={form.stock_quantity} onChange={e => setForm({ ...form, stock_quantity: e.target.value })} />
                 </div>
                 <div className="space-y-2">
                   <Label>Low Stock Alert</Label>
-                  <Input type="number" value={form.low_stock_threshold} onChange={e => setForm({ ...form, low_stock_threshold: e.target.value })} />
+                  <Input type="number" min="0" step="1" value={form.low_stock_threshold} onChange={e => setForm({ ...form, low_stock_threshold: e.target.value })} />
                 </div>
               </div>
               <div className="space-y-2">

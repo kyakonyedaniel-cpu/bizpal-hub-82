@@ -62,11 +62,17 @@ const Expenses = () => {
     e.preventDefault();
     if (!user) return;
 
+    const amountValue = parseFloat(form.amount);
+    if (Number.isNaN(amountValue) || amountValue <= 0) {
+      toast({ title: 'Invalid amount', description: 'Enter an amount greater than 0.', variant: 'destructive' });
+      return;
+    }
+
     const expenseData: any = {
       id: crypto.randomUUID(),
       user_id: user.id,
       name: form.name,
-      amount: parseFloat(form.amount) || 0,
+      amount: amountValue,
       category: form.category,
       expense_date: form.expense_date,
       notes: form.notes || null,
@@ -122,7 +128,7 @@ const Expenses = () => {
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Amount *</Label>
-                  <Input type="number" step="0.01" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} required />
+                  <Input type="number" step="0.01" min="0.01" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} required />
                 </div>
                 <div className="space-y-2">
                   <Label>Date</Label>

@@ -161,6 +161,15 @@ export async function recordOutboxFailure(entry: OutboxEntry, message: string) {
   });
 }
 
+export async function discardFailedOutbox(): Promise<number> {
+  const entries = await getOutboxEntries();
+  const failed = entries.filter(e => (e.attempts ?? 0) > 0);
+  for (const entry of failed) {
+    if (entry.opId !== undefined) await deleteOutboxEntry(entry.opId);
+  }
+  return failed.length;
+}
+
 export async function getPendingSummary(): Promise<{ total: number; failed: number }> {
   const [sales, expenses, outbox] = await Promise.all([
     getOfflineSales(),

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getPendingSummary } from '@/lib/offlineDb';
+import { discardFailedOutbox, getPendingSummary } from '@/lib/offlineDb';
 import { syncPending } from '@/lib/offlineSync';
 import { useToast } from '@/hooks/use-toast';
 import { WifiOff, RefreshCw } from 'lucide-react';
@@ -43,6 +43,13 @@ const OfflineSyncBanner = () => {
     }
   }, [user, refreshCounts, toast]);
 
+  const discardFailed = async () => {
+    if (!confirm(`Discard ${failedCount} record${failedCount === 1 ? '' : 's'} that could not sync? They will be lost from this device.`)) return;
+    const discarded = await discardFailedOutbox().catch(() => 0);
+    await refreshCounts();
+    toast({ title: 'Failed records discarded', description: `${discarded} record${discarded === 1 ? '' : 's'} removed from the sync queue.` });
+  };
+
   useEffect(() => {
     if (!user) return;
     const goOffline = () => setIsOffline(true);
@@ -82,9 +89,16 @@ const OfflineSyncBanner = () => {
         )}
       </div>
       {!isOffline && pendingCount > 0 && (
-        <Button variant="outline" size="sm" onClick={runSync} disabled={syncing}>
-          {syncing ? 'Syncing...' : 'Sync Now'}
-        </Button>
+        <div className="flex items-center gap-1">
+          {failedCount > 0 && (
+            <Button variant="ghost" size="sm" onClick={discardFailed} disabled={syncing} className="text-destructive hover:text-destructive">
+              Discard failed
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={runSync} disabled={syncing}>
+            {syncing ? 'Syncing...' : 'Sync Now'}
+          </Button>
+        </div>
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranch } from '@/contexts/BranchContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -34,6 +34,8 @@ const Sales = () => {
     product_id: '', quantity: '1', payment_method: 'Cash', customer_id: '', notes: '',
   });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -80,12 +82,16 @@ const Sales = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !form.product_id) return;
+    if (!user || !form.product_id || submittingRef.current) return;
 
     const product = products.find(p => p.id === form.product_id);
     if (!product) return;
 
-    const qty = parseInt(form.quantity) || 1;
+    const qty = Number(form.quantity);
+    if (!Number.isInteger(qty) || qty < 1) {
+      toast({ title: 'Invalid quantity', description: 'Quantity must be a whole number of 1 or more.', variant: 'destructive' });
+      return;
+    }
     if (qty > product.stock_quantity) {
       toast({ title: 'Insufficient stock', description: `Only ${product.stock_quantity} available.`, variant: 'destructive' });
       return;
@@ -109,17 +115,24 @@ const Sales = () => {
       branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
     };
 
-    if (!navigator.onLine) {
-      await saveOfflineSale(saleData);
-      toast({ title: 'Sale saved offline', description: 'Will sync when you\'re back online.' });
-    } else {
-      const { error } = await supabase.from('sales').insert(saleData);
-      if (error) {
-        toast({ title: 'Error', description: error.message, variant: 'destructive' });
-        return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      if (!navigator.onLine) {
+        await saveOfflineSale(saleData);
+        toast({ title: 'Sale saved offline', description: 'Will sync when you\'re back online.' });
+      } else {
+        const { error } = await supabase.from('sales').insert(saleData);
+        if (error) {
+          toast({ title: 'Error', description: error.message, variant: 'destructive' });
+          return;
+        }
+        toast({ title: 'Sale recorded!' });
+        logAudit('create', 'sale', null, { product: product.name, qty, total });
       }
-      toast({ title: 'Sale recorded!' });
-      logAudit('create', 'sale', null, { product: product.name, qty, total });
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
 
     setForm({ product_id: '', quantity: '1', payment_method: 'Cash', customer_id: '', notes: '' });
@@ -242,7 +255,7 @@ const Sales = () => {
                   <span className="font-heading font-bold text-lg">{formatUGX(calculatedTotal)}</span>
                 </div>
               )}
-              <Button type="submit" className="w-full">Record Sale</Button>
+              <Button type="submit" className="w-full" disabled={submitting}>{submitting ? 'Recording...' : 'Record Sale'}</Button>
             </form>
           </DialogContent>
         </Dialog>

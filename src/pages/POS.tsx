@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranch } from '@/contexts/BranchContext';
 import { supabase } from '@/integrations/supabase/client';
@@ -36,6 +36,7 @@ const POS = () => {
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [customerId, setCustomerId] = useState('');
   const [processing, setProcessing] = useState(false);
+  const processingRef = useRef(false);
   const [search, setSearch] = useState('');
   const [lastSaleReceipt, setLastSaleReceipt] = useState<string | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -92,12 +93,15 @@ const POS = () => {
   };
 
   const updateQty = (productId: string, delta: number) => {
-    setCart(prev => prev.map(i => {
-      if (i.product.id !== productId) return i;
-      const newQty = i.quantity + delta;
-      if (newQty <= 0 || newQty > i.product.stock_quantity) return i;
-      return { ...i, quantity: newQty };
-    }));
+    setCart(prev => {
+      const item = prev.find(i => i.product.id === productId);
+      if (!item) return prev;
+      const newQty = item.quantity + delta;
+      // Reducing the last unit removes the line, like most tills.
+      if (newQty <= 0) return prev.filter(i => i.product.id !== productId);
+      if (newQty > item.product.stock_quantity) return prev;
+      return prev.map(i => i.product.id === productId ? { ...i, quantity: newQty } : i);
+    });
   };
 
   const removeFromCart = (productId: string) => {
@@ -175,6 +179,11 @@ const POS = () => {
       branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
     } as any;
 
+    if (payload.price < 0 || payload.cost_price < 0 || payload.stock_quantity < 0) {
+      toast({ title: 'Invalid values', description: 'Price, cost and stock must be 0 or more.', variant: 'destructive' });
+      return;
+    }
+
     if (!navigator.onLine) {
       await queueUpsert('products', payload);
       toast({ title: 'Product saved offline', description: 'It will sync when you are back online.' });
@@ -200,12 +209,23 @@ const POS = () => {
   };
 
   const checkout = async () => {
+    if (!user || cart.length === 0 || processingRef.current) return;
+    processingRef.current = true;
+    setProcessing(true);
+    try {
+      await runCheckout();
+    } finally {
+      processingRef.current = false;
+      setProcessing(false);
+    }
+  };
+
+  const runCheckout = async () => {
     if (!user || cart.length === 0) return;
     if (!planLimits.canAddSale) {
       setUpgradeOpen(true);
       return;
     }
-    setProcessing(true);
     const inserts = cart.map(i => {
       const profitPerItem = Number(i.product.price) - Number(i.product.cost_price || 0);
       return {
