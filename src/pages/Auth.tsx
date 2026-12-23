@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Logo from '@/components/Logo';
-import { BarChart3, TrendingUp, Package, Users, KeyRound, CheckCircle, MailCheck } from 'lucide-react';
+import { BarChart3, TrendingUp, Package, Users, KeyRound, CheckCircle, MailCheck, Eye, EyeOff } from 'lucide-react';
 
 /** Simple password policy shared by sign-up and password reset. */
 const passwordChecks = (pw: string) => ({
@@ -22,6 +22,38 @@ const isPasswordStrong = (pw: string) => {
   return c.length && c.letter && c.number;
 };
 const passwordStrength = (pw: string) => Object.values(passwordChecks(pw)).filter(Boolean).length;
+
+const PasswordInput = ({ id, value, onChange, placeholder, minLength }: {
+  id: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  placeholder?: string;
+  minLength?: number;
+}) => {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        id={id}
+        type={visible ? 'text' : 'password'}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        required
+        minLength={minLength}
+        className="pr-10"
+      />
+      <button
+        type="button"
+        onClick={() => setVisible(v => !v)}
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
+      >
+        {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+};
 
 const PasswordMeter = ({ password }: { password: string }) => {
   if (!password) return null;
@@ -263,12 +295,12 @@ const Auth = () => {
           </div>
           <div className="space-y-2">
             <Label htmlFor="newPassword">New Password</Label>
-            <Input id="newPassword" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" required minLength={8} />
+            <PasswordInput id="newPassword" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" minLength={8} />
             <PasswordMeter password={newPassword} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirmNewPassword">Confirm New Password</Label>
-            <Input id="confirmNewPassword" type="password" value={confirmNewPassword} onChange={(e) => setConfirmNewPassword(e.target.value)} placeholder="••••••••" required minLength={6} />
+            <PasswordInput id="confirmNewPassword" value={confirmNewPassword} onChange={(e) => setConfirmNewPassword(e.target.value)} placeholder="••••••••" minLength={6} />
           </div>
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? 'Verifying...' : 'Reset Password'}
@@ -387,7 +419,7 @@ const Auth = () => {
                         </button>
                       )}
                     </div>
-                    <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required minLength={isLogin ? 6 : 8} />
+                    <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" minLength={isLogin ? 6 : 8} />
                     {!isLogin && <PasswordMeter password={password} />}
                   </div>
                   <Button type="submit" className="w-full" disabled={loading}>
