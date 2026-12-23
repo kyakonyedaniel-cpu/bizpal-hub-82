@@ -111,6 +111,13 @@ const Auth = () => {
   }, []);
 
   useEffect(() => {
+    if (searchParams.get('reset') === 'success') {
+      toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, [searchParams, toast]);
+
+  useEffect(() => {
     if (searchParams.get('ref')) setIsLogin(false);
   }, [searchParams]);
 
@@ -225,12 +232,11 @@ const Auth = () => {
         toast({ title: 'Error', description: friendly, variant: 'destructive' });
         return;
       }
-      // Leave the recovery screen first; session cleanup happens in the
-      // background. A hard reload to a clean URL cannot get stuck in any
-      // recovery state, whatever the session does.
+      // Clear the session locally, then hard-reload to a clean sign-in URL.
+      // A full navigation cannot get stuck in any recovery state, and the
+      // success message is shown on the sign-in page after the reload.
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-      toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
-      window.location.replace('/auth');
+      window.location.replace('/auth?reset=success');
       return;
     } finally {
       setLoading(false);
