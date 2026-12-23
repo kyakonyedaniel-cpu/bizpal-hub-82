@@ -184,15 +184,14 @@ const Auth = () => {
       return;
     }
     toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
-    try { await supabase.auth.signOut(); } catch { /* already signed out */ }
     setOtp('');
     setNewPassword('');
     setConfirmNewPassword('');
     setResetStep('email');
     // Back to the sign-in form.
     setIsForgotPassword(false);
+    supabase.auth.signOut().catch(() => {});
   };
-
   const handleResendConfirmation = async () => {
     if (!email) {
       toast({ title: 'Enter your email first', variant: 'destructive' });
@@ -217,22 +216,25 @@ const Auth = () => {
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    setLoading(false);
-    if (error) {
-      const friendly = /session/i.test(error.message)
-        ? 'Your reset session has expired. Request a new reset email and open the latest link.'
-        : error.message;
-      toast({ title: 'Error', description: friendly, variant: 'destructive' });
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        const friendly = /session/i.test(error.message)
+          ? 'Your reset session has expired. Request a new reset email and open the latest link.'
+          : error.message;
+        toast({ title: 'Error', description: friendly, variant: 'destructive' });
+        return;
+      }
+      // Leave the recovery screen first; session cleanup happens in the
+      // background. A hard reload to a clean URL cannot get stuck in any
+      // recovery state, whatever the session does.
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
+      window.location.replace('/auth');
       return;
+    } finally {
+      setLoading(false);
     }
-    toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
-    try { await supabase.auth.signOut(); } catch { /* already signed out */ }
-    // Drop the recovery tokens from the address bar so a refresh starts clean.
-    window.history.replaceState(null, '', window.location.pathname);
-    setRecoveryMode(false);
-    setNewPassword('');
-    setConfirmNewPassword('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -458,6 +460,17 @@ const Auth = () => {
                 </div>
                 <Button type="submit" className="w-full" disabled={loading}>
                   {loading ? 'Saving...' : 'Set New Password'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full text-muted-foreground"
+                  onClick={() => {
+                    window.history.replaceState(null, '', window.location.pathname);
+                    setRecoveryMode(false);
+                  }}
+                >
+                  Back to sign in
                 </Button>
               </form>
             ) : awaitingConfirmation ? renderAwaitingConfirmation() : isForgotPassword ? renderForgotPassword() : (
