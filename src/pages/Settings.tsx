@@ -8,13 +8,26 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy, AlertTriangle, Trash2, ShieldCheck, History } from 'lucide-react';
+import { Settings as SettingsIcon, User, Building2, CreditCard, Moon, MessageCircle, Send, Gift, Copy, AlertTriangle, Trash2, ShieldCheck, History, Database, Download, Upload } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { Factor } from '@supabase/supabase-js';
 import { logAudit } from '@/lib/audit';
+import {
+  applyRestore,
+  backupFilename,
+  buildSpreadsheetRows,
+  createBackup,
+  downloadTextFile,
+  fetchExistingSnapshot,
+  parseBackup,
+  planRestore,
+  type RestorePlan,
+  type SmartBizBackup,
+} from '@/lib/backup';
+import { useRef } from 'react';
 import type { Json } from '@/integrations/supabase/types';
 
 type AuditEntry = { id: string; action: string; entity: string; created_at: string; details: Json | null };
@@ -41,6 +54,11 @@ const Settings = () => {
   const [mfaBusy, setMfaBusy] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [auditUnavailable, setAuditUnavailable] = useState(false);
+  const [backupBusy, setBackupBusy] = useState<'json' | 'excel' | 'restore' | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<{ backup: SmartBizBackup; plan: RestorePlan; fileName: string } | null>(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreConfirm, setRestoreConfirm] = useState('');
+  const backupInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -166,6 +184,87 @@ const Settings = () => {
       });
     } finally {
       setResetting(false);
+    }
+  };
+
+  const handleExportBackup = async () => {
+    if (!user) return;
+    setBackupBusy('json');
+    try {
+      const backup = await createBackup(user.id);
+      downloadTextFile(backupFilename(new Date(backup.exportedAt)), JSON.stringify(backup, null, 2));
+      const total = Object.values(backup.data).reduce((sum, rows) => sum + rows.length, 0);
+      toast({ title: 'Backup downloaded', description: `${total} records saved. Keep the file somewhere safe.` });
+      logAudit('backup', 'backup_export', null, { records: total });
+    } catch (err) {
+      toast({ title: 'Backup failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleExportSpreadsheet = async () => {
+    if (!user) return;
+    setBackupBusy('excel');
+    try {
+      const backup = await createBackup(user.id);
+      const sheets = buildSpreadsheetRows(backup);
+      const XLSX = await import('xlsx');
+      const wb = XLSX.utils.book_new();
+      for (const [name, rows] of Object.entries(sheets)) {
+        const ws = XLSX.utils.json_to_sheet(rows);
+        XLSX.utils.book_append_sheet(wb, ws, name);
+      }
+      const label = (businessName || 'SmartBiz').replace(/\s+/g, '_');
+      XLSX.writeFile(wb, `${label}_Backup_${backup.exportedAt.slice(0, 10)}.xlsx`);
+      toast({ title: 'Spreadsheet downloaded' });
+      logAudit('backup', 'backup_export_excel');
+    } catch (err) {
+      toast({ title: 'Export failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleBackupFile = async (file: File) => {
+    if (!user) return;
+    setBackupBusy('restore');
+    try {
+      const text = await file.text();
+      const backup = parseBackup(text);
+      const existing = await fetchExistingSnapshot(user.id);
+      const plan = planRestore(backup, existing, user.id, profile?.plan);
+      setPendingRestore({ backup, plan, fileName: file.name });
+      setRestoreConfirm('');
+    } catch (err) {
+      toast({ title: 'Invalid backup file', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleRestore = async () => {
+    if (!user || !pendingRestore || pendingRestore.plan.blockedReason) return;
+    if (restoreConfirm.trim().toUpperCase() !== 'RESTORE') return;
+    setBackupBusy('restore');
+    try {
+      const inserted = await applyRestore(pendingRestore.plan, user.id);
+      const total = Object.values(inserted).reduce((sum, n) => sum + n, 0);
+      toast({ title: 'Backup restored', description: `${total} missing records were added to your account.` });
+      logAudit('backup', 'backup_restore', null, { inserted });
+      if (pendingRestore.plan.profileSettings) {
+        setBusinessName(pendingRestore.plan.profileSettings.business_name || '');
+        setWhatsappNumber(pendingRestore.plan.profileSettings.whatsapp_number || '');
+        setWhatsappReportsEnabled(pendingRestore.plan.profileSettings.whatsapp_reports_enabled);
+      }
+      setRestoreOpen(false);
+      setPendingRestore(null);
+      setRestoreConfirm('');
+      if (backupInputRef.current) backupInputRef.current.value = '';
+    } catch (err) {
+      toast({ title: 'Restore failed', description: err instanceof Error ? err.message : 'Unknown error', variant: 'destructive' });
+    } finally {
+      setBackupBusy(null);
     }
   };
 
@@ -479,6 +578,132 @@ const Settings = () => {
           </Link>
         </CardContent>
       </Card>
+      <Card className="glass-card">
+        <CardHeader>
+          <CardTitle className="font-heading flex items-center gap-2">
+            <Database className="h-5 w-5 text-primary" /> Backup &amp; Recovery
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Download a backup of your branches, products, customers, staff, sales and expenses.
+            If a phone or computer is lost, your data still syncs from the cloud when you sign in on a new device -
+            and this file lets you move your records to another account or recover them after an accident.
+            The backup file contains your business data, so keep it somewhere safe. It does not include your password, 2FA or payment history.
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={handleExportBackup} disabled={backupBusy !== null}>
+              <Download className="h-4 w-4 mr-2" />
+              {backupBusy === 'json' ? 'Preparing...' : 'Download backup'}
+            </Button>
+            <Button variant="outline" onClick={handleExportSpreadsheet} disabled={backupBusy !== null}>
+              <Download className="h-4 w-4 mr-2" />
+              {backupBusy === 'excel' ? 'Preparing...' : 'Spreadsheet (Excel)'}
+            </Button>
+            <Button variant="outline" onClick={() => backupInputRef.current?.click()} disabled={backupBusy !== null}>
+              <Upload className="h-4 w-4 mr-2" />
+              {backupBusy === 'restore' && !pendingRestore ? 'Reading file...' : 'Restore from backup'}
+            </Button>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={e => {
+                const file = e.target.files?.[0];
+                if (file) handleBackupFile(file);
+              }}
+            />
+          </div>
+
+          {pendingRestore && (
+            <div className="space-y-3 rounded-lg border border-border/60 bg-muted/30 p-4">
+              <div>
+                <p className="text-sm font-medium">Backup ready to restore</p>
+                <p className="text-xs text-muted-foreground">
+                  {pendingRestore.fileName}
+                  {pendingRestore.backup.exportedAt && !Number.isNaN(Date.parse(pendingRestore.backup.exportedAt))
+                    ? ` · made ${new Date(pendingRestore.backup.exportedAt).toLocaleString()}`
+                    : ''}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
+                {(['branches', 'customers', 'products', 'staff', 'expenses', 'sales'] as const).map(table => (
+                  <p key={table} className="capitalize">
+                    {table}: <span className="font-medium">{pendingRestore.plan.counts[table]}</span>
+                    <span className="text-muted-foreground"> ({pendingRestore.plan.inserts[table].length} new)</span>
+                  </p>
+                ))}
+              </div>
+
+              {pendingRestore.plan.blockedReason ? (
+                <p className="text-sm text-destructive">{pendingRestore.plan.blockedReason}</p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Records that already exist in your account will be skipped. Nothing is overwritten.
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="destructive"
+                  disabled={!!pendingRestore.plan.blockedReason}
+                  onClick={() => setRestoreOpen(true)}
+                >
+                  Restore this backup
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setPendingRestore(null);
+                    if (backupInputRef.current) backupInputRef.current.value = '';
+                  }}
+                >
+                  Discard
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <AlertDialog open={restoreOpen} onOpenChange={(v) => { setRestoreOpen(v); if (!v) setRestoreConfirm(''); }}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Restore this backup?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Only records that are missing from your account will be added. Existing products, sales and other records will not be changed or removed.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {pendingRestore && (
+                <div className="space-y-1.5 text-sm text-muted-foreground">
+                  {(['branches', 'customers', 'products', 'staff', 'expenses', 'sales'] as const).map(table => (
+                    <p key={table} className="capitalize">
+                      {table}: {pendingRestore.plan.inserts[table].length} to add
+                      {pendingRestore.plan.skipped[table] > 0 ? `, ${pendingRestore.plan.skipped[table]} skipped` : ''}
+                    </p>
+                  ))}
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Type RESTORE to confirm</Label>
+                <Input value={restoreConfirm} onChange={e => setRestoreConfirm(e.target.value)} placeholder="RESTORE" />
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => { e.preventDefault(); handleRestore(); }}
+                  disabled={backupBusy === 'restore' || restoreConfirm.trim().toUpperCase() !== 'RESTORE' || !!pendingRestore?.plan.blockedReason}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {backupBusy === 'restore' ? 'Restoring...' : 'Restore missing records'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </CardContent>
+      </Card>
+
       <Card className="glass-card border-destructive/30">
         <CardHeader>
           <CardTitle className="font-heading flex items-center gap-2 text-destructive">

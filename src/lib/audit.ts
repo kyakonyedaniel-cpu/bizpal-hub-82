@@ -1,7 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Json } from '@/integrations/supabase/types';
 
-export type AuditAction = 'create' | 'update' | 'delete' | 'reset' | 'security' | 'payment';
+export type AuditAction = 'create' | 'update' | 'delete' | 'reset' | 'security' | 'payment' | 'backup';
 
 /**
  * Append an entry to the audit trail. Fire-and-forget: auditing must never
