@@ -91,7 +91,7 @@ const Auth = () => {
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
   // A password-recovery link can land here with type=recovery in the URL.
   const [recoveryMode, setRecoveryMode] = useState(() =>
-    window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')
+    window.location.hash.includes('type=recovery') && window.location.hash.includes('access_token')
   );
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -150,7 +150,7 @@ const Auth = () => {
     }
     setLoading(true);
     // Verify the recovery OTP first
-    const { error: verifyError } = await supabase.auth.verifyOtp({
+    const { data: verifyData, error: verifyError } = await supabase.auth.verifyOtp({
       email,
       token: otp,
       type: 'recovery',
@@ -160,17 +160,37 @@ const Auth = () => {
       toast({ title: 'Error', description: 'Invalid or expired code. Please try again.', variant: 'destructive' });
       return;
     }
+    // Verifying the code normally establishes a session; make sure of it
+    // before trying to change the password.
+    let session = verifyData?.session;
+    if (!session) {
+      const { data: { session: current } } = await supabase.auth.getSession();
+      session = current;
+    }
+    if (!session) {
+      setLoading(false);
+      toast({
+        title: 'Session expired',
+        description: 'Open the reset link from your email instead, or request a new code.',
+        variant: 'destructive',
+      });
+      return;
+    }
     // Now update password
     const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
     setLoading(false);
     if (updateError) {
       toast({ title: 'Error', description: updateError.message, variant: 'destructive' });
-    } else {
-      setResetStep('done');
-      toast({ title: 'Password updated!', description: 'You can now sign in with your new password.' });
-      // Sign out so they can log in fresh
-      await supabase.auth.signOut();
+      return;
     }
+    toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
+    try { await supabase.auth.signOut(); } catch { /* already signed out */ }
+    setOtp('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setResetStep('email');
+    // Back to the sign-in form.
+    setIsForgotPassword(false);
   };
 
   const handleResendConfirmation = async () => {
@@ -200,11 +220,16 @@ const Auth = () => {
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     setLoading(false);
     if (error) {
-      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      const friendly = /session/i.test(error.message)
+        ? 'Your reset session has expired. Request a new reset email and open the latest link.'
+        : error.message;
+      toast({ title: 'Error', description: friendly, variant: 'destructive' });
       return;
     }
     toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
-    await supabase.auth.signOut();
+    try { await supabase.auth.signOut(); } catch { /* already signed out */ }
+    // Drop the recovery tokens from the address bar so a refresh starts clean.
+    window.history.replaceState(null, '', window.location.pathname);
     setRecoveryMode(false);
     setNewPassword('');
     setConfirmNewPassword('');
@@ -468,7 +493,7 @@ const Auth = () => {
                     <div className="flex items-center justify-between">
                       <Label htmlFor="password">Password</Label>
                       {isLogin && (
-                        <button type="button" onClick={() => setIsForgotPassword(true)} className="text-xs text-primary hover:underline">
+                        <button type="button" onClick={() => { setIsForgotPassword(true); setResetStep('email'); }} className="text-xs text-primary hover:underline">
                           Forgot Password?
                         </button>
                       )}
