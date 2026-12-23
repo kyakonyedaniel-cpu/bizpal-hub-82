@@ -89,13 +89,26 @@ const Auth = () => {
   const [loading, setLoading] = useState(false);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  // A password-recovery link can land here with type=recovery in the URL.
+  const [recoveryMode, setRecoveryMode] = useState(() =>
+    window.location.hash.includes('type=recovery') || window.location.search.includes('type=recovery')
+  );
   const { toast } = useToast();
   const navigate = useNavigate();
   const { user } = useAuth();
 
   useEffect(() => {
-    if (user) navigate('/dashboard');
-  }, [user, navigate]);
+    // Don't bounce a recovery session to the dashboard: the user is here to
+    // set a new password first.
+    if (user && !recoveryMode) navigate('/dashboard');
+  }, [user, navigate, recoveryMode]);
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     if (searchParams.get('ref')) setIsLogin(false);
@@ -108,16 +121,15 @@ const Auth = () => {
       return;
     }
     setLoading(true);
-    // Send OTP via Supabase (email OTP for password recovery)
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false },
+    // Send the Recovery email (it contains the 6-digit code).
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/auth`,
     });
     setLoading(false);
     if (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
     } else {
-      toast({ title: 'Code sent!', description: 'Check your email for a 6-digit verification code.' });
+      toast({ title: 'Code sent!', description: 'Check your email for the verification code.' });
       setResetStep('otp');
     }
   };
@@ -125,7 +137,7 @@ const Auth = () => {
   const handleVerifyOtpAndReset = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!otp || otp.length < 6) {
-      toast({ title: 'Error', description: 'Please enter the 6-digit code.', variant: 'destructive' });
+      toast({ title: 'Error', description: 'Please enter the code from the email.', variant: 'destructive' });
       return;
     }
     if (!isPasswordStrong(newPassword)) {
@@ -137,11 +149,11 @@ const Auth = () => {
       return;
     }
     setLoading(true);
-    // Verify OTP first
+    // Verify the recovery OTP first
     const { error: verifyError } = await supabase.auth.verifyOtp({
       email,
       token: otp,
-      type: 'email',
+      type: 'recovery',
     });
     if (verifyError) {
       setLoading(false);
@@ -172,6 +184,30 @@ const Auth = () => {
     } else {
       toast({ title: 'Confirmation email sent', description: 'Check your inbox and follow the link, then sign in.' });
     }
+  };
+
+  const handleRecoveryPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isPasswordStrong(newPassword)) {
+      toast({ title: 'Weak password', description: 'Use at least 8 characters with letters and numbers.', variant: 'destructive' });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toast({ title: 'Error', description: 'Passwords do not match.', variant: 'destructive' });
+      return;
+    }
+    setLoading(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setLoading(false);
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Password updated!', description: 'Sign in with your new password.' });
+    await supabase.auth.signOut();
+    setRecoveryMode(false);
+    setNewPassword('');
+    setConfirmNewPassword('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -287,11 +323,11 @@ const Auth = () => {
             <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-2">
               <KeyRound className="h-6 w-6 text-primary" />
             </div>
-            <p className="text-sm text-muted-foreground">Enter the 6-digit code sent to <strong>{email}</strong></p>
+            <p className="text-sm text-muted-foreground">Enter the code sent to <strong>{email}</strong></p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="otp">Verification Code</Label>
-            <Input id="otp" value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="123456" maxLength={6} required className="text-center text-lg tracking-widest" />
+            <Input id="otp" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="123456" maxLength={10} required className="text-center text-lg tracking-widest" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="newPassword">New Password</Label>
@@ -370,18 +406,36 @@ const Auth = () => {
               </h1>
             </div>
             <CardTitle className="text-2xl font-heading">
-              {awaitingConfirmation ? 'Check your inbox' : isForgotPassword ? 'Reset Password' : isLogin ? 'Welcome back' : 'Create your account'}
+              {recoveryMode ? 'Set a new password' : awaitingConfirmation ? 'Check your inbox' : isForgotPassword ? 'Reset Password' : isLogin ? 'Welcome back' : 'Create your account'}
             </CardTitle>
             <CardDescription>
-              {awaitingConfirmation
-                ? 'One click and your account is active'
-                : isForgotPassword
-                  ? (resetStep === 'otp' ? 'Verify your identity and set a new password' : 'Enter your email to receive a verification code')
-                  : isLogin ? 'Sign in to your dashboard' : 'Start managing your business today'}
+              {recoveryMode
+                ? 'Choose a strong password you will remember'
+                : awaitingConfirmation
+                  ? 'One click and your account is active'
+                  : isForgotPassword
+                    ? (resetStep === 'otp' ? 'Verify your identity and set a new password' : 'Enter your email to receive a verification code')
+                    : isLogin ? 'Sign in to your dashboard' : 'Start managing your business today'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {awaitingConfirmation ? renderAwaitingConfirmation() : isForgotPassword ? renderForgotPassword() : (
+            {recoveryMode ? (
+              <form onSubmit={handleRecoveryPassword} className="space-y-4">
+                <p className="text-center text-sm text-muted-foreground">Choose a new password for your account.</p>
+                <div className="space-y-2">
+                  <Label htmlFor="recoveryNewPassword">New Password</Label>
+                  <PasswordInput id="recoveryNewPassword" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="••••••••" minLength={8} />
+                  <PasswordMeter password={newPassword} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="recoveryConfirmPassword">Confirm New Password</Label>
+                  <PasswordInput id="recoveryConfirmPassword" value={confirmNewPassword} onChange={(e) => setConfirmNewPassword(e.target.value)} placeholder="••••••••" minLength={8} />
+                </div>
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {loading ? 'Saving...' : 'Set New Password'}
+                </Button>
+              </form>
+            ) : awaitingConfirmation ? renderAwaitingConfirmation() : isForgotPassword ? renderForgotPassword() : (
               <>
                 <form onSubmit={handleSubmit} className="space-y-4">
                   {!isLogin && (
