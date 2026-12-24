@@ -63,6 +63,12 @@ const Settings = () => {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreConfirm, setRestoreConfirm] = useState('');
   const backupInputRef = useRef<HTMLInputElement>(null);
+  // Guard against the profile fetch overwriting a selection the user already made.
+  const businessTypesTouchedRef = useRef(false);
+  const handleBusinessTypesChange = (next: string[]) => {
+    businessTypesTouchedRef.current = true;
+    setBusinessTypes(next);
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -71,7 +77,9 @@ const Settings = () => {
       if (data) {
         setProfile(data);
         setBusinessName(data.business_name || '');
-        setBusinessTypes(normalizeBusinessTypes(data.business_types));
+        if (!businessTypesTouchedRef.current) {
+          setBusinessTypes(normalizeBusinessTypes(data.business_types));
+        }
         setWhatsappNumber((data as any).whatsapp_number || '');
         setWhatsappReportsEnabled((data as any).whatsapp_reports_enabled || false);
       }
@@ -336,7 +344,7 @@ const Settings = () => {
           </div>
           <div className="space-y-2">
             <Label>Business Type</Label>
-            <BusinessTypePicker value={businessTypes} onChange={setBusinessTypes} />
+            <BusinessTypePicker value={businessTypes} onChange={handleBusinessTypesChange} />
             <p className="text-xs text-muted-foreground">Pick all that apply. This tailors your dashboard quick actions — you can change it anytime.</p>
           </div>
           <Button onClick={handleSave} disabled={saving}>

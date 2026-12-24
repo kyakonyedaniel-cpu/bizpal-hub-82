@@ -11,6 +11,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BranchSelector from '@/components/BranchSelector';
+import BusinessSelector from '@/components/BusinessSelector';
 import OfflineSyncBanner from '@/components/OfflineSyncBanner';
 import Logo from '@/components/Logo';
 import { useRole } from '@/hooks/useRole';
@@ -146,6 +147,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <BusinessSelector />
             <BranchSelector />
             <Button variant="ghost" size="icon" onClick={toggleTheme} className="h-9 w-9">
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

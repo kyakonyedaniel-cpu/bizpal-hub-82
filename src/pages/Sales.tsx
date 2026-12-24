@@ -18,6 +18,7 @@ import { saveOfflineSale, cacheRows, customerCacheKey, getCachedRows, getPending
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
 import { logAudit } from '@/lib/audit';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 const PAYMENT_METHODS = ['Cash', 'MTN MoMo', 'Airtel Money', 'Bank'];
 const PAGE_SIZE = 50;
@@ -39,13 +40,15 @@ const Sales = () => {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const { businessTypes, activeBusinessType } = useBusiness();
+  const stampType = activeBusinessType ?? businessTypes[0] ?? null;
   const planLimits = usePlanLimits();
 
   const fetchData = async () => {
     if (!user) return;
     let salesQ = supabase.from('sales').select('*, products(name, cost_price, price), customers(name)').eq('user_id', user.id).order('sale_date', { ascending: false }).range(0, visibleCount - 1);
     let productsQ = supabase.from('products').select('*').eq('user_id', user.id).gt('stock_quantity', 0);
-    const customersQ = supabase.from('customers').select('*').eq('user_id', user.id);
+    let customersQ = supabase.from('customers').select('*').eq('user_id', user.id);
 
     if (dateFrom) salesQ = salesQ.gte('sale_date', new Date(`${dateFrom}T00:00:00`).toISOString());
     if (dateTo) salesQ = salesQ.lte('sale_date', new Date(`${dateTo}T23:59:59.999`).toISOString());
@@ -54,13 +57,18 @@ const Sales = () => {
       salesQ = salesQ.eq('branch_id', currentBranch.id);
       productsQ = productsQ.eq('branch_id', currentBranch.id);
     }
+    if (activeBusinessType) {
+      salesQ = salesQ.eq('business_type', activeBusinessType);
+      productsQ = productsQ.eq('business_type', activeBusinessType);
+      customersQ = customersQ.eq('business_type', activeBusinessType);
+    }
 
     const [s, p, c] = await Promise.all([salesQ, productsQ, customersQ]);
     setSales(s.data || []);
 
     const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
-    const prodKey = productCacheKey(user.id, scope);
-    const custKey = customerCacheKey(user.id);
+    const prodKey = productCacheKey(user.id, `${scope}:${activeBusinessType ?? 'all-biz'}`);
+    const custKey = `${customerCacheKey(user.id)}:${activeBusinessType ?? 'all-biz'}`;
 
     let productRows = p.data ?? getCachedRows<NonNullable<typeof p.data>[number]>(prodKey);
     if (p.data && !p.error) cacheRows(prodKey, p.data);
@@ -68,17 +76,19 @@ const Sales = () => {
     if (c.data && !c.error) cacheRows(custKey, c.data);
 
     const pendingProducts = await getPendingUpserts('products').catch(() => [] as Record<string, unknown>[]);
-    const scopedPending = scope === 'all' ? pendingProducts : pendingProducts.filter(x => x.branch_id === scope);
+    const scopedPending = (scope === 'all' ? pendingProducts : pendingProducts.filter(x => x.branch_id === scope))
+      .filter(x => !activeBusinessType || x.business_type === activeBusinessType);
     productRows = mergePendingById(productRows, scopedPending).filter(x => Number(x.stock_quantity) > 0);
 
-    const pendingCustomers = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    const pendingCustomersAll = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    const pendingCustomers = activeBusinessType ? pendingCustomersAll.filter(x => x.business_type === activeBusinessType) : pendingCustomersAll;
     customerRows = mergePendingById(customerRows, pendingCustomers);
 
     setProducts(productRows);
     setCustomers(customerRows);
   };
 
-  useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode, visibleCount, dateFrom, dateTo]);
+  useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode, visibleCount, dateFrom, dateTo, activeBusinessType]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,6 +121,7 @@ const Sales = () => {
       sale_profit: saleProfit,
       payment_method: form.payment_method,
       customer_id: form.customer_id && form.customer_id !== 'walk-in' ? form.customer_id : null,
+      business_type: stampType,
       notes: form.notes || null,
       branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
     };

@@ -19,6 +19,7 @@ import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
 import { logAudit } from '@/lib/audit';
 import { normalizeBusinessTypes } from '@/lib/businessTypes';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 const PAYMENT_METHODS = ['Cash', 'MTN MoMo', 'Airtel Money', 'Bank'];
 
@@ -39,6 +40,8 @@ const POS = () => {
   const [restaurantTables, setRestaurantTables] = useState<any[]>([]);
   const [isRestaurant, setIsRestaurant] = useState(false);
   const [tableId, setTableId] = useState('');
+  const { businessTypes, activeBusinessType } = useBusiness();
+  const stampType = activeBusinessType ?? businessTypes[0] ?? null;
   const [processing, setProcessing] = useState(false);
   const processingRef = useRef(false);
   const [search, setSearch] = useState('');
@@ -52,13 +55,16 @@ const POS = () => {
   const fetchData = async () => {
     if (!user) return;
     const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
-    const prodKey = productCacheKey(user.id, scope);
-    const custKey = customerCacheKey(user.id);
+    const prodKey = productCacheKey(user.id, `${scope}:${activeBusinessType ?? 'all-biz'}`);
+    const custKey = `${customerCacheKey(user.id)}:${activeBusinessType ?? 'all-biz'}`;
     let pQuery = supabase.from('products').select('*').eq('user_id', user.id).gt('stock_quantity', 0).order('name');
     if (!allBranchesMode && currentBranch) pQuery = pQuery.eq('branch_id', currentBranch.id);
+    if (activeBusinessType) pQuery = pQuery.eq('business_type', activeBusinessType);
+    let cQuery = supabase.from('customers').select('*').eq('user_id', user.id);
+    if (activeBusinessType) cQuery = cQuery.eq('business_type', activeBusinessType);
     const [p, c, profileRes, tablesRes] = await Promise.all([
       pQuery,
-      supabase.from('customers').select('*').eq('user_id', user.id),
+      cQuery,
       supabase.from('profiles').select('business_types').eq('user_id', user.id).maybeSingle(),
       supabase.from('restaurant_tables').select('*').eq('user_id', user.id).eq('is_active', true).order('name'),
     ]);
@@ -71,12 +77,14 @@ const POS = () => {
     if (c.data && !c.error) cacheRows(custKey, c.data);
 
     const pendingProducts = await getPendingUpserts('products').catch(() => [] as Record<string, unknown>[]);
-    const scopedPending = scope === 'all' ? pendingProducts : pendingProducts.filter(x => x.branch_id === scope);
+    const scopedPending = (scope === 'all' ? pendingProducts : pendingProducts.filter(x => x.branch_id === scope))
+      .filter(x => !activeBusinessType || x.business_type === activeBusinessType);
     productRows = mergePendingById(productRows, scopedPending)
       .filter(x => Number(x.stock_quantity) > 0)
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-    const pendingCustomers = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    const pendingCustomersAll = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    const pendingCustomers = activeBusinessType ? pendingCustomersAll.filter(x => x.business_type === activeBusinessType) : pendingCustomersAll;
     customerRows = mergePendingById(customerRows, pendingCustomers)
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
@@ -84,7 +92,7 @@ const POS = () => {
     setCustomers(customerRows);
   };
 
-  useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode]);
+  useEffect(() => { fetchData(); }, [user, currentBranch, allBranchesMode, activeBusinessType]);
 
   const addToCart = (product: any) => {
     setCart(prev => {
@@ -184,6 +192,7 @@ const POS = () => {
       stock_quantity: parseInt(newProductForm.stock_quantity) || 0,
       barcode: scannedBarcode,
       user_id: user.id,
+      business_type: stampType,
       branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
     } as any;
 
@@ -247,6 +256,7 @@ const POS = () => {
         payment_method: paymentMethod,
         customer_id: customerId && customerId !== 'walk-in' ? customerId : null,
         table_id: tableId && tableId !== 'none' ? tableId : null,
+        business_type: tableId && tableId !== 'none' ? 'restaurant' : stampType,
         branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
       };
     });
@@ -460,7 +470,7 @@ const POS = () => {
                 </SelectContent>
               </Select>
 
-              {isRestaurant && restaurantTables.length > 0 && (
+              {isRestaurant && (!activeBusinessType || activeBusinessType === 'restaurant') && restaurantTables.length > 0 && (
                 <Select value={tableId || 'none'} onValueChange={setTableId}>
                   <SelectTrigger className="w-full"><SelectValue placeholder="No table" /></SelectTrigger>
                   <SelectContent>

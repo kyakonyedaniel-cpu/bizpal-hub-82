@@ -8,6 +8,7 @@ import { format, subDays } from 'date-fns';
 import { TrendingUp, Award, Download, FileSpreadsheet } from 'lucide-react';
 import { formatUGX } from '@/lib/currency';
 import { useToast } from '@/hooks/use-toast';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 // jsPDF (~400 KB) and XLSX (~800 KB) are only needed when the user actually
 // exports, so they are loaded on demand instead of in the initial bundle.
@@ -16,6 +17,7 @@ const COLORS = ['hsl(160, 60%, 38%)', 'hsl(38, 92%, 55%)', 'hsl(210, 80%, 55%)',
 
 const Reports = () => {
   const { user } = useAuth();
+  const { activeBusinessType } = useBusiness();
   const { toast } = useToast();
   const [dailyData, setDailyData] = useState<any[]>([]);
   const [paymentData, setPaymentData] = useState<any[]>([]);
@@ -29,10 +31,19 @@ const Reports = () => {
     const fetchReports = async () => {
       const thirtyDaysAgo = format(subDays(new Date(), 30), 'yyyy-MM-dd');
 
+      let salesQ = supabase.from('sales').select('total_amount, sale_date, payment_method, product_id, products(name)').eq('user_id', user.id).gte('sale_date', thirtyDaysAgo);
+      let expensesQ = supabase.from('expenses').select('amount, expense_date').eq('user_id', user.id).gte('expense_date', thirtyDaysAgo);
+      let allSalesQ = supabase.from('sales').select('total_amount, product_id, products(name), quantity').eq('user_id', user.id);
+      if (activeBusinessType) {
+        salesQ = salesQ.eq('business_type', activeBusinessType);
+        expensesQ = expensesQ.eq('business_type', activeBusinessType);
+        allSalesQ = allSalesQ.eq('business_type', activeBusinessType);
+      }
+
       const [salesRes, expensesRes, allSalesRes, profileRes] = await Promise.all([
-        supabase.from('sales').select('total_amount, sale_date, payment_method, product_id, products(name)').eq('user_id', user.id).gte('sale_date', thirtyDaysAgo),
-        supabase.from('expenses').select('amount, expense_date').eq('user_id', user.id).gte('expense_date', thirtyDaysAgo),
-        supabase.from('sales').select('total_amount, product_id, products(name), quantity').eq('user_id', user.id),
+        salesQ,
+        expensesQ,
+        allSalesQ,
         supabase.from('profiles').select('business_name').eq('user_id', user.id).single(),
       ]);
 
@@ -91,7 +102,7 @@ const Reports = () => {
       setInsights(newInsights);
     };
     fetchReports();
-  }, [user]);
+  }, [user, activeBusinessType]);
 
   const exportPDF = async () => {
     if (topProducts.length === 0 && dailyData.length === 0) {

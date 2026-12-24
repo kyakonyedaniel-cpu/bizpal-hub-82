@@ -19,6 +19,7 @@ export type Database = {
           created_at: string
           customer_id: string | null
           customer_name: string
+          business_type: string | null
           duration_minutes: number
           id: string
           notes: string | null
@@ -34,6 +35,7 @@ export type Database = {
           created_at?: string
           customer_id?: string | null
           customer_name: string
+          business_type?: string | null
           duration_minutes?: number
           id?: string
           notes?: string | null
@@ -49,6 +51,7 @@ export type Database = {
           created_at?: string
           customer_id?: string | null
           customer_name?: string
+          business_type?: string | null
           duration_minutes?: number
           id?: string
           notes?: string | null
@@ -119,6 +122,7 @@ export type Database = {
       customers: {
         Row: {
           branch_id: string | null
+          business_type: string | null
           created_at: string
           email: string | null
           id: string
@@ -130,6 +134,7 @@ export type Database = {
         }
         Insert: {
           branch_id?: string | null
+          business_type?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -141,6 +146,7 @@ export type Database = {
         }
         Update: {
           branch_id?: string | null
+          business_type?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -164,6 +170,7 @@ export type Database = {
         Row: {
           amount: number
           branch_id: string | null
+          business_type: string | null
           category: string | null
           created_at: string
           expense_date: string
@@ -176,6 +183,7 @@ export type Database = {
         Insert: {
           amount: number
           branch_id?: string | null
+          business_type?: string | null
           category?: string | null
           created_at?: string
           expense_date?: string
@@ -188,6 +196,7 @@ export type Database = {
         Update: {
           amount?: number
           branch_id?: string | null
+          business_type?: string | null
           category?: string | null
           created_at?: string
           expense_date?: string
@@ -252,6 +261,7 @@ export type Database = {
       products: {
         Row: {
           barcode: string | null
+          business_type: string | null
           branch_id: string | null
           category: string | null
           cost_price: number | null
@@ -269,6 +279,7 @@ export type Database = {
         }
         Insert: {
           barcode?: string | null
+          business_type?: string | null
           branch_id?: string | null
           category?: string | null
           cost_price?: number | null
@@ -286,6 +297,7 @@ export type Database = {
         }
         Update: {
           barcode?: string | null
+          business_type?: string | null
           branch_id?: string | null
           category?: string | null
           cost_price?: number | null
@@ -382,6 +394,7 @@ export type Database = {
       }
       restaurant_tables: {
         Row: {
+          business_type: string | null
           capacity: number
           created_at: string
           id: string
@@ -391,6 +404,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          business_type?: string | null
           capacity?: number
           created_at?: string
           id?: string
@@ -400,6 +414,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          business_type?: string | null
           capacity?: number
           created_at?: string
           id?: string
@@ -423,6 +438,7 @@ export type Database = {
           sale_date: string
           sale_profit: number | null
           table_id: string | null
+          business_type: string | null
           total_amount: number
           unit_price: number
           user_id: string
@@ -439,6 +455,7 @@ export type Database = {
           sale_date?: string
           sale_profit?: number | null
           table_id?: string | null
+          business_type?: string | null
           total_amount: number
           unit_price: number
           user_id: string
@@ -455,6 +472,7 @@ export type Database = {
           sale_date?: string
           sale_profit?: number | null
           table_id?: string | null
+          business_type?: string | null
           total_amount?: number
           unit_price?: number
           user_id?: string

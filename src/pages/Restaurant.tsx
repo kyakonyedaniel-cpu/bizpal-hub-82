@@ -46,11 +46,12 @@ const Restaurant = () => {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     const [tablesRes, salesRes] = await Promise.all([
-      supabase.from('restaurant_tables').select('*').eq('user_id', user.id).order('name'),
+      supabase.from('restaurant_tables').select('*').eq('user_id', user.id).eq('business_type', 'restaurant').order('name'),
       supabase
         .from('sales')
         .select('id, table_id, quantity, total_amount, sale_date, payment_method, products(name)')
         .eq('user_id', user.id)
+        .eq('business_type', 'restaurant')
         .gte('sale_date', todayStart.toISOString())
         .order('sale_date', { ascending: true }),
     ]);
@@ -80,6 +81,7 @@ const Restaurant = () => {
     setSaving(true);
     const payload = {
       user_id: user.id,
+      business_type: 'restaurant' as const,
       name: form.name.trim(),
       capacity,
       is_active: form.is_active,

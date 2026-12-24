@@ -60,7 +60,7 @@ const Appointments = () => {
   const fetchData = async () => {
     if (!user) return;
     const [apptRes, custRes] = await Promise.all([
-      supabase.from('appointments').select('*').eq('user_id', user.id).order('starts_at', { ascending: true }),
+      supabase.from('appointments').select('*').eq('user_id', user.id).eq('business_type', 'salon-beauty').order('starts_at', { ascending: true }),
       supabase.from('customers').select('id, name').eq('user_id', user.id).order('name'),
     ]);
     setAppointments((apptRes.data as Appointment[] | null) || []);
@@ -99,6 +99,7 @@ const Appointments = () => {
     setSaving(true);
     const payload = {
       user_id: user.id,
+      business_type: 'salon-beauty' as const,
       customer_id: form.customer_id || null,
       customer_name: form.customer_name.trim(),
       service_name: form.service_name || null,

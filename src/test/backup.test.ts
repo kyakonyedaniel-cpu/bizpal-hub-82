@@ -120,8 +120,7 @@ describe('planRestore', () => {
     expect(plan.blockedReason).toMatch(/20 products.*21/);
   });
 
-  it('restores restaurant tables, appointments and sale table links', () => {
-    const backup = makeBackup({
+  it('restores restaurant tables, appointments and sale table links', () => {    const backup = makeBackup({
       restaurant_tables: [{ id: 't1', name: 'Table 1', capacity: 4, is_active: true }],
       customers: [{ id: 'c1', name: 'Amina' }],
       products: [{ id: 'p1', name: 'Pilau', price: 12000, stock_quantity: 20, expiry_date: '2026-12-31' }],
@@ -136,6 +135,8 @@ describe('planRestore', () => {
     expect(plan.inserts.appointments[0].customer_id).toBe('c1');
     expect(plan.inserts.sales[0].table_id).toBe('t1');
     expect(plan.inserts.products[0].expiry_date).toBe('2026-12-31');
+    expect(plan.inserts.sales[0].business_type).toBe('restaurant');
+    expect(plan.inserts.appointments[0].business_type).toBe('salon-beauty');
     expect(plan.blockedReason).toBeNull();
   });
 });

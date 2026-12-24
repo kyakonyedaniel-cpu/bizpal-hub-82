@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessTypeLabels, normalizeBusinessTypes, quickActionsFor } from '@/lib/businessTypes';
+import { businessTypeLabels, normalizeBusinessTypes, quickActionsFor, resolveActiveBusiness } from '@/lib/businessTypes';
 
 describe('normalizeBusinessTypes', () => {
   it('keeps known ids, drops unknowns and duplicates', () => {
@@ -37,5 +37,17 @@ describe('quickActionsFor', () => {
   it('falls back to generic actions when nothing is selected', () => {
     expect(quickActionsFor([]).map(a => a.href)).toEqual(['/pos', '/inventory', '/sales']);
     expect(quickActionsFor(['other']).map(a => a.href)).toEqual(['/pos', '/inventory', '/sales']);
+  });
+});
+
+describe('resolveActiveBusiness', () => {
+  it('keeps a saved business that is still selected', () => {
+    expect(resolveActiveBusiness('pharmacy', ['retail-shop', 'pharmacy'])).toBe('pharmacy');
+  });
+
+  it('falls back to all-businesses for stale or missing selections', () => {
+    expect(resolveActiveBusiness('pharmacy', ['supermarket'])).toBeNull();
+    expect(resolveActiveBusiness(null, ['pharmacy'])).toBeNull();
+    expect(resolveActiveBusiness('bogus', ['pharmacy'])).toBeNull();
   });
 });

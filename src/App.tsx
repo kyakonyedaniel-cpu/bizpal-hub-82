@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { BranchProvider } from "@/contexts/BranchContext";
+import { BusinessProvider } from "@/contexts/BusinessContext";
 import DashboardLayout from "@/components/DashboardLayout";
 import MfaChallenge from "@/components/MfaChallenge";
 import { useRole } from "@/hooks/useRole";
@@ -65,6 +66,7 @@ const App = () => (
     <ThemeProvider>
       <AuthProvider>
         <BranchProvider>
+          <BusinessProvider>
           <TooltipProvider>
             <Toaster />
             <Sonner />
@@ -92,6 +94,7 @@ const App = () => (
               </Routes>
             </BrowserRouter>
           </TooltipProvider>
+          </BusinessProvider>
         </BranchProvider>
       </AuthProvider>
     </ThemeProvider>

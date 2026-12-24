@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranch } from '@/contexts/BranchContext';
+import { useBusiness } from '@/contexts/BusinessContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ interface BusinessInsight {
 const AIInsights = () => {
   const { user } = useAuth();
   const { currentBranch, allBranchesMode } = useBranch();
+  const { activeBusinessType } = useBusiness();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [insights, setInsights] = useState<BusinessInsight[]>([]);
@@ -38,7 +40,7 @@ const AIInsights = () => {
   useEffect(() => {
     if (!user) return;
     generateInsights();
-  }, [user, currentBranch, allBranchesMode]);
+  }, [user, currentBranch, allBranchesMode, activeBusinessType]);
 
   const generateInsights = async () => {
     setLoading(true);
@@ -56,6 +58,13 @@ const AIInsights = () => {
         productsQuery = productsQuery.eq('branch_id', currentBranch.id);
         customersQuery = customersQuery.eq('branch_id', currentBranch.id);
         expensesQuery = expensesQuery.eq('branch_id', currentBranch.id);
+      }
+
+      if (activeBusinessType) {
+        salesQuery = salesQuery.eq('business_type', activeBusinessType);
+        productsQuery = productsQuery.eq('business_type', activeBusinessType);
+        customersQuery = customersQuery.eq('business_type', activeBusinessType);
+        expensesQuery = expensesQuery.eq('business_type', activeBusinessType);
       }
 
       const [salesRes, productsRes, customersRes, expensesRes] = await Promise.all(

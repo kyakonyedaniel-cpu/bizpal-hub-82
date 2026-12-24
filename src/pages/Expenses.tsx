@@ -13,6 +13,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatUGX } from '@/lib/currency';
 import { saveOfflineExpense, getOfflineExpenses, cacheRows, getCachedRows, expenseCacheKey } from '@/lib/offlineDb';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 const CATEGORIES = ['Rent', 'Utilities', 'Supplies', 'Transport', 'Marketing', 'Salaries', 'Other'];
 
@@ -22,15 +23,18 @@ const Expenses = () => {
   const { toast } = useToast();
   const [expenses, setExpenses] = useState<any[]>([]);
   const [pendingExpenseIds, setPendingExpenseIds] = useState<Set<string>>(new Set());
+  const { businessTypes, activeBusinessType } = useBusiness();
+  const stampType = activeBusinessType ?? businessTypes[0] ?? null;
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', amount: '', category: 'Other', expense_date: format(new Date(), 'yyyy-MM-dd'), notes: '' });
 
   const fetchExpenses = async () => {
     if (!user) return;
     const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
-    const cacheKey = expenseCacheKey(user.id, scope);
+    const cacheKey = expenseCacheKey(user.id, `${scope}:${activeBusinessType ?? 'all-biz'}`);
     let query = supabase.from('expenses').select('*').eq('user_id', user.id).order('expense_date', { ascending: false });
     if (!allBranchesMode && currentBranch) query = query.eq('branch_id', currentBranch.id);
+    if (activeBusinessType) query = query.eq('business_type', activeBusinessType);
     const { data, error } = await query;
 
     let rows = data ?? getCachedRows<NonNullable<typeof data>[number]>(cacheKey);
@@ -39,7 +43,8 @@ const Expenses = () => {
     const pendingRaw = await getOfflineExpenses().catch(() => []);
     const pendingRows = pendingRaw
       .map((e, i) => ({ ...e, id: typeof e.id === 'string' ? e.id : `offline-${i}` }))
-      .filter(e => scope === 'all' || (e as any).branch_id === scope);
+      .filter(e => scope === 'all' || (e as any).branch_id === scope)
+      .filter(e => !activeBusinessType || (e as any).business_type === activeBusinessType);
     const pendingIds = new Set<string>();
     for (const pending of pendingRows) {
       const alreadySynced = rows.some(r =>
@@ -56,7 +61,7 @@ const Expenses = () => {
     setExpenses(rows);
   };
 
-  useEffect(() => { fetchExpenses(); }, [user, currentBranch, allBranchesMode]);
+  useEffect(() => { fetchExpenses(); }, [user, currentBranch, allBranchesMode, activeBusinessType]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,6 +82,7 @@ const Expenses = () => {
       expense_date: form.expense_date,
       notes: form.notes || null,
       branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
+      business_type: stampType,
     };
 
     if (!navigator.onLine) {

@@ -12,6 +12,7 @@ import { Plus, Pencil, Trash2, Eye } from 'lucide-react';
 import { format } from 'date-fns';
 import { formatUGX } from '@/lib/currency';
 import { cacheRows, customerCacheKey, getCachedRows, getPendingUpserts, mergePendingById, queueUpsert } from '@/lib/offlineDb';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 const Customers = () => {
   const { user } = useAuth();
@@ -23,20 +24,25 @@ const Customers = () => {
   const [customerSales, setCustomerSales] = useState<any[]>([]);
   const [form, setForm] = useState({ name: '', phone: '', email: '', notes: '' });
   const [pendingCustomerIds, setPendingCustomerIds] = useState<Set<string>>(new Set());
+  const { businessTypes, activeBusinessType } = useBusiness();
+  const stampType = activeBusinessType ?? businessTypes[0] ?? null;
 
   const fetchCustomers = async () => {
     if (!user) return;
-    const cacheKey = customerCacheKey(user.id);
-    const { data, error } = await supabase.from('customers').select('*').eq('user_id', user.id).order('name');
+    const cacheKey = `${customerCacheKey(user.id)}:${activeBusinessType ?? 'all-biz'}`;
+    let query = supabase.from('customers').select('*').eq('user_id', user.id).order('name');
+    if (activeBusinessType) query = query.eq('business_type', activeBusinessType);
+    const { data, error } = await query;
     let rows = data ?? getCachedRows<NonNullable<typeof data>[number]>(cacheKey);
     if (data && !error) cacheRows(cacheKey, data);
-    const pending = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    const pendingAll = await getPendingUpserts('customers').catch(() => [] as Record<string, unknown>[]);
+    const pending = activeBusinessType ? pendingAll.filter(p => p.business_type === activeBusinessType) : pendingAll;
     setPendingCustomerIds(new Set(pending.map(p => String(p.id))));
     rows = mergePendingById(rows, pending).sort((a, b) => String(a.name).localeCompare(String(b.name)));
     setCustomers(rows);
   };
 
-  useEffect(() => { fetchCustomers(); }, [user]);
+  useEffect(() => { fetchCustomers(); }, [user, activeBusinessType]);
 
   const resetForm = () => { setForm({ name: '', phone: '', email: '', notes: '' }); setEditing(null); };
 
@@ -50,6 +56,7 @@ const Customers = () => {
       phone: form.phone || null,
       email: form.email || null,
       notes: form.notes || null,
+      business_type: editing?.business_type ?? stampType,
     };
     if (!navigator.onLine) {
       await queueUpsert('customers', payload);

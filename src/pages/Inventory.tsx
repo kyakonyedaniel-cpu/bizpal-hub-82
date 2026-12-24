@@ -17,6 +17,7 @@ import UpgradeModal from '@/components/UpgradeModal';
 import { logAudit } from '@/lib/audit';
 import { cacheRows, getCachedRows, getPendingUpserts, inventoryCacheKey, mergePendingById, queueUpsert } from '@/lib/offlineDb';
 import { expiryStatus } from '@/lib/expiry';
+import { useBusiness } from '@/contexts/BusinessContext';
 
 const Inventory = () => {
   const { user } = useAuth();
@@ -35,27 +36,31 @@ const Inventory = () => {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
   const [pendingProductIds, setPendingProductIds] = useState<Set<string>>(new Set());
+  const { businessTypes, activeBusinessType } = useBusiness();
+  const stampType = activeBusinessType ?? businessTypes[0] ?? null;
   const planLimits = usePlanLimits();
 
   const fetchProducts = async () => {
     if (!user) return;
     const scope = allBranchesMode || !currentBranch ? 'all' : currentBranch.id;
-    const cacheKey = inventoryCacheKey(user.id, scope);
+    const cacheKey = inventoryCacheKey(user.id, `${scope}:${activeBusinessType ?? 'all-biz'}`);
     let query = supabase.from('products').select('*').eq('user_id', user.id).order('name');
     if (!allBranchesMode && currentBranch) query = query.eq('branch_id', currentBranch.id);
+    if (activeBusinessType) query = query.eq('business_type', activeBusinessType);
     const { data, error } = await query;
 
     let rows = data ?? getCachedRows<NonNullable<typeof data>[number]>(cacheKey);
     if (data && !error) cacheRows(cacheKey, data);
 
     const pending = await getPendingUpserts('products').catch(() => [] as Record<string, unknown>[]);
-    const scopedPending = scope === 'all' ? pending : pending.filter(p => p.branch_id === scope);
+    const scopedPending = (scope === 'all' ? pending : pending.filter(p => p.branch_id === scope))
+      .filter(p => !activeBusinessType || p.business_type === activeBusinessType);
     setPendingProductIds(new Set(scopedPending.map(p => String(p.id))));
     rows = mergePendingById(rows, scopedPending).sort((a, b) => String(a.name).localeCompare(String(b.name)));
     setProducts(rows);
   };
 
-  useEffect(() => { fetchProducts(); }, [user, currentBranch, allBranchesMode]);
+  useEffect(() => { fetchProducts(); }, [user, currentBranch, allBranchesMode, activeBusinessType]);
 
   const resetForm = () => {
     setForm({ name: '', price: '', cost_price: '', stock_quantity: '', low_stock_threshold: '5', category: '', description: '', branch_id: '', barcode: '', expiry_date: '' });
@@ -138,6 +143,7 @@ const Inventory = () => {
       expiry_date: form.expiry_date || null,
       user_id: user.id,
       branch_id: form.branch_id || ((!allBranchesMode && currentBranch) ? currentBranch.id : null),
+      business_type: editing?.business_type ?? stampType,
     };
 
     if (!navigator.onLine) {

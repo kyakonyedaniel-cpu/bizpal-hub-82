@@ -9,6 +9,7 @@ import { formatUGX } from '@/lib/currency';
 import { Link } from 'react-router-dom';
 import { Users, BarChart3, Monitor, ArrowRight } from 'lucide-react';
 import { useRole } from '@/hooks/useRole';
+import { useBusiness } from '@/contexts/BusinessContext';
 import { canAccess } from '@/lib/permissions';
 import { businessTypeLabels, quickActionsFor } from '@/lib/businessTypes';
 import { expiryStatus } from '@/lib/expiry';
@@ -50,6 +51,7 @@ const Dashboard = () => {
   const [isPremium, setIsPremium] = useState(false);
   const [businessTypes, setBusinessTypes] = useState<string[]>([]);
   const { role } = useRole();
+  const { activeBusinessType } = useBusiness();
 
   useEffect(() => {
     if (!user) return;
@@ -61,27 +63,38 @@ const Dashboard = () => {
       const branchId = !allBranchesMode && currentBranch ? currentBranch.id : null;
 
       const salesQuery = () => {
-        const q = supabase.from('sales').select('total_amount, payment_method').eq('user_id', user.id);
-        return branchId ? q.eq('branch_id', branchId) : q;
+        let q = supabase.from('sales').select('total_amount, payment_method').eq('user_id', user.id);
+        if (branchId) q = q.eq('branch_id', branchId);
+        if (activeBusinessType) q = q.eq('business_type', activeBusinessType);
+        return q;
       };
       const expensesQuery = () => {
-        const q = supabase.from('expenses').select('amount').eq('user_id', user.id);
-        return branchId ? q.eq('branch_id', branchId) : q;
+        let q = supabase.from('expenses').select('amount').eq('user_id', user.id);
+        if (branchId) q = q.eq('branch_id', branchId);
+        if (activeBusinessType) q = q.eq('business_type', activeBusinessType);
+        return q;
       };
       const todaySalesQuery = () => {
-        const q = supabase.from('sales').select('total_amount, sale_profit').eq('user_id', user.id).gte('sale_date', today);
-        return branchId ? q.eq('branch_id', branchId) : q;
+        let q = supabase.from('sales').select('total_amount, sale_profit').eq('user_id', user.id).gte('sale_date', today);
+        if (branchId) q = q.eq('branch_id', branchId);
+        if (activeBusinessType) q = q.eq('business_type', activeBusinessType);
+        return q;
       };
       const weeklySalesQuery = () => {
-        const q = supabase.from('sales').select('sale_profit').eq('user_id', user.id).gte('sale_date', weekStart);
-        return branchId ? q.eq('branch_id', branchId) : q;
+        let q = supabase.from('sales').select('sale_profit').eq('user_id', user.id).gte('sale_date', weekStart);
+        if (branchId) q = q.eq('branch_id', branchId);
+        if (activeBusinessType) q = q.eq('business_type', activeBusinessType);
+        return q;
       };
       const productsQuery = () => {
-        const q = supabase.from('products').select('name, stock_quantity, low_stock_threshold, expiry_date').eq('user_id', user.id);
-        return branchId ? q.eq('branch_id', branchId) : q;
+        let q = supabase.from('products').select('name, stock_quantity, low_stock_threshold, expiry_date').eq('user_id', user.id);
+        if (branchId) q = q.eq('branch_id', branchId);
+        if (activeBusinessType) q = q.eq('business_type', activeBusinessType);
+        return q;
       };
       let profitQuery = supabase.from('sales').select('sale_profit, products(name)').eq('user_id', user.id).gt('sale_profit', 0).order('sale_profit', { ascending: false }).limit(5);
       if (branchId) profitQuery = profitQuery.eq('branch_id', branchId);
+      if (activeBusinessType) profitQuery = profitQuery.eq('business_type', activeBusinessType);
 
       const [sales, expenses, todaySales, weeklySales, products, profitRes, profileRes, referralsRes, subRes] = await Promise.all([
         fetchAllPages((from, to) => salesQuery().order('id').range(from, to)),
@@ -137,7 +150,7 @@ const Dashboard = () => {
       setLoading(false);
     };
     fetchData();
-  }, [user, currentBranch, allBranchesMode]);
+  }, [user, currentBranch, allBranchesMode, activeBusinessType]);
 
   const profit = data.totalSales - data.totalExpenses;
 
@@ -168,8 +181,10 @@ const Dashboard = () => {
     '/customers': Users,
     '/reports': BarChart3,
   };
-  const quickActions = quickActionsFor(businessTypes).filter(a => canAccess(role, a.href));
-  const typeLabels = businessTypeLabels(businessTypes);
+  const quickActions = quickActionsFor(
+    activeBusinessType ? [activeBusinessType, ...businessTypes.filter(t => t !== activeBusinessType)] : businessTypes
+  ).filter(a => canAccess(role, a.href));
+  const typeLabels = businessTypeLabels(activeBusinessType ? [activeBusinessType] : businessTypes);
 
   if (loading) {
     return (

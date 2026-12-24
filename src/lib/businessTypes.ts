@@ -104,3 +104,9 @@ export function quickActionsFor(types: string[]): QuickAction[] {
   }
   return GENERIC_ACTIONS;
 }
+
+/** The saved active business, if it is still one of the user's businesses. */
+export function resolveActiveBusiness(saved: string | null, available: string[]): string | null {
+  if (!saved) return null;
+  return normalizeBusinessTypes(available).includes(saved) ? saved : null;
+}

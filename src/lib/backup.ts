@@ -454,6 +454,28 @@ export function planRestore(
     }
   }
 
+  // Stamp each restored row with its backed-up business type (falling back
+  // to the module's own type for salon/restaurant records).
+  const typeByTableId = {} as Record<BackupTable, Map<string, string>>;
+  for (const table of BACKUP_TABLES) {
+    const map = new Map<string, string>();
+    for (const row of backup.data[table]) {
+      const rowId = str(row, 'id');
+      const type = normalizeBusinessTypes([row.business_type])[0];
+      if (rowId && type) map.set(rowId, type);
+    }
+    typeByTableId[table] = map;
+  }
+  for (const table of BACKUP_TABLES) {
+    for (const insertRow of inserts[table]) {
+      const mapped = typeByTableId[table].get(String(insertRow.id));
+      if (mapped) insertRow.business_type = mapped;
+      else if (table === 'appointments') insertRow.business_type = 'salon-beauty';
+      else if (table === 'restaurant_tables') insertRow.business_type = 'restaurant';
+      else if (table === 'sales' && insertRow.table_id) insertRow.business_type = 'restaurant';
+    }
+  }
+
   // Free-plan limits are enforced by database triggers; check up front so a
   // restore never half-applies.
   let blockedReason: string | null = null;
