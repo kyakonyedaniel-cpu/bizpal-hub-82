@@ -59,6 +59,20 @@ export const BusinessProvider = ({ children }: { children: ReactNode }) => {
       if (type) localStorage.setItem(STORAGE_KEY, type);
       else localStorage.removeItem(STORAGE_KEY);
     } catch { /* storage unavailable */ }
+
+    // Choosing a business that is not on the profile yet adds it, so its
+    // records and module (Restaurant/Appointments) work straight away.
+    if (type && user && !businessTypes.includes(type)) {
+      const next = normalizeBusinessTypes([...businessTypes, type]);
+      setBusinessTypes(next);
+      supabase
+        .from('profiles')
+        .update({ business_types: next })
+        .eq('user_id', user.id)
+        .then(({ error }) => {
+          if (error) setBusinessTypes(businessTypes);
+        });
+    }
   };
 
   return (

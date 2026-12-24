@@ -4,11 +4,7 @@ import { Store } from 'lucide-react';
 import { BUSINESS_TYPES } from '@/lib/businessTypes';
 
 const BusinessSelector = () => {
-  const { businessTypes, activeBusinessType, setActiveBusinessType } = useBusiness();
-
-  if (businessTypes.length === 0) return null;
-
-  const labelById = new Map(BUSINESS_TYPES.map(t => [t.id, t.label]));
+  const { activeBusinessType, setActiveBusinessType } = useBusiness();
 
   return (
     <div className="flex items-center gap-2">
@@ -22,8 +18,8 @@ const BusinessSelector = () => {
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">All businesses</SelectItem>
-          {businessTypes.map(id => (
-            <SelectItem key={id} value={id}>{labelById.get(id) ?? id}</SelectItem>
+          {BUSINESS_TYPES.map(type => (
+            <SelectItem key={type.id} value={type.id}>{type.label}</SelectItem>
           ))}
         </SelectContent>
       </Select>
