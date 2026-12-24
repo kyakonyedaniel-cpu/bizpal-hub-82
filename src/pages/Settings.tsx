@@ -19,6 +19,7 @@ import BusinessTypePicker from '@/components/BusinessTypePicker';
 import { normalizeBusinessTypes } from '@/lib/businessTypes';
 import {
   applyRestore,
+  BACKUP_TABLES,
   backupFilename,
   buildSpreadsheetRows,
   createBackup,
@@ -261,6 +262,9 @@ const Settings = () => {
         setBusinessName(pendingRestore.plan.profileSettings.business_name || '');
         setWhatsappNumber(pendingRestore.plan.profileSettings.whatsapp_number || '');
         setWhatsappReportsEnabled(pendingRestore.plan.profileSettings.whatsapp_reports_enabled);
+        if (pendingRestore.plan.profileSettings.business_types !== null) {
+          setBusinessTypes(pendingRestore.plan.profileSettings.business_types);
+        }
       }
       setRestoreOpen(false);
       setPendingRestore(null);
@@ -640,9 +644,9 @@ const Settings = () => {
               </div>
 
               <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm sm:grid-cols-3">
-                {(['branches', 'customers', 'products', 'staff', 'expenses', 'sales'] as const).map(table => (
+                {BACKUP_TABLES.map(table => (
                   <p key={table} className="capitalize">
-                    {table}: <span className="font-medium">{pendingRestore.plan.counts[table]}</span>
+                    {table.replace(/_/g, ' ')}: <span className="font-medium">{pendingRestore.plan.counts[table]}</span>
                     <span className="text-muted-foreground"> ({pendingRestore.plan.inserts[table].length} new)</span>
                   </p>
                 ))}
@@ -687,9 +691,9 @@ const Settings = () => {
               </AlertDialogHeader>
               {pendingRestore && (
                 <div className="space-y-1.5 text-sm text-muted-foreground">
-                  {(['branches', 'customers', 'products', 'staff', 'expenses', 'sales'] as const).map(table => (
+                  {BACKUP_TABLES.map(table => (
                     <p key={table} className="capitalize">
-                      {table}: {pendingRestore.plan.inserts[table].length} to add
+                      {table.replace(/_/g, ' ')}: {pendingRestore.plan.inserts[table].length} to add
                       {pendingRestore.plan.skipped[table] > 0 ? `, ${pendingRestore.plan.skipped[table]} skipped` : ''}
                     </p>
                   ))}

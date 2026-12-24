@@ -5,17 +5,27 @@ import { useTheme } from '@/components/ThemeProvider';
 import {
   LayoutDashboard, ShoppingCart, Package, Receipt,
   Users, BarChart3, LogOut, Menu, X, ChevronRight, Settings, Moon, Sun, Monitor,
-  Building2, UserCog, CreditCard, Brain, ShieldCheck
+  Building2, UserCog, CreditCard, Brain, ShieldCheck, UtensilsCrossed, CalendarClock
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import BranchSelector from '@/components/BranchSelector';
 import OfflineSyncBanner from '@/components/OfflineSyncBanner';
 import Logo from '@/components/Logo';
 import { useRole } from '@/hooks/useRole';
+import { useBusinessTypes } from '@/hooks/useBusinessTypes';
 import { canAccess, roleLabel } from '@/lib/permissions';
 
-const navItems = [
+interface NavItem {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+  /** Business type id that must be selected for this module to appear. */
+  module?: string;
+}
+
+const navItems: NavItem[] = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { href: '/pos', icon: Monitor, label: 'POS' },
   { href: '/sales', icon: ShoppingCart, label: 'Sales' },
@@ -27,6 +37,8 @@ const navItems = [
   { href: '/branches', icon: Building2, label: 'Branches' },
   { href: '/staff', icon: UserCog, label: 'Staff' },
   { href: '/subscription', icon: CreditCard, label: 'Subscription' },
+  { href: '/restaurant', icon: UtensilsCrossed, label: 'Restaurant', module: 'restaurant' },
+  { href: '/appointments', icon: CalendarClock, label: 'Appointments', module: 'salon-beauty' },
   { href: '/settings', icon: Settings, label: 'Settings' },
 ];
 
@@ -39,12 +51,15 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { role } = useRole();
+  const businessTypes = useBusinessTypes();
   const isAdmin = user?.email === ADMIN_EMAIL;
 
   const allNavItems = isAdmin
     ? [...navItems, { href: '/admin/payments', icon: ShieldCheck, label: 'Admin Panel' }]
     : navItems;
-  const visibleNavItems = allNavItems.filter(item => canAccess(role, item.href));
+  const visibleNavItems = allNavItems.filter(item =>
+    canAccess(role, item.href) && (!item.module || businessTypes.includes(item.module))
+  );
 
   const handleSignOut = async () => {
     await signOut();

@@ -18,6 +18,7 @@ import BarcodeScanner from '@/components/BarcodeScanner';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
 import { logAudit } from '@/lib/audit';
+import { normalizeBusinessTypes } from '@/lib/businessTypes';
 
 const PAYMENT_METHODS = ['Cash', 'MTN MoMo', 'Airtel Money', 'Bank'];
 
@@ -35,6 +36,9 @@ const POS = () => {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [customerId, setCustomerId] = useState('');
+  const [restaurantTables, setRestaurantTables] = useState<any[]>([]);
+  const [isRestaurant, setIsRestaurant] = useState(false);
+  const [tableId, setTableId] = useState('');
   const [processing, setProcessing] = useState(false);
   const processingRef = useRef(false);
   const [search, setSearch] = useState('');
@@ -52,10 +56,14 @@ const POS = () => {
     const custKey = customerCacheKey(user.id);
     let pQuery = supabase.from('products').select('*').eq('user_id', user.id).gt('stock_quantity', 0).order('name');
     if (!allBranchesMode && currentBranch) pQuery = pQuery.eq('branch_id', currentBranch.id);
-    const [p, c] = await Promise.all([
+    const [p, c, profileRes, tablesRes] = await Promise.all([
       pQuery,
       supabase.from('customers').select('*').eq('user_id', user.id),
+      supabase.from('profiles').select('business_types').eq('user_id', user.id).maybeSingle(),
+      supabase.from('restaurant_tables').select('*').eq('user_id', user.id).eq('is_active', true).order('name'),
     ]);
+    setIsRestaurant(normalizeBusinessTypes(profileRes.data?.business_types).includes('restaurant'));
+    setRestaurantTables(tablesRes.data || []);
 
     let productRows = p.data ?? getCachedRows<NonNullable<typeof p.data>[number]>(prodKey);
     if (p.data && !p.error) cacheRows(prodKey, p.data);
@@ -238,6 +246,7 @@ const POS = () => {
         sale_profit: profitPerItem * i.quantity,
         payment_method: paymentMethod,
         customer_id: customerId && customerId !== 'walk-in' ? customerId : null,
+        table_id: tableId && tableId !== 'none' ? tableId : null,
         branch_id: (!allBranchesMode && currentBranch) ? currentBranch.id : null,
       };
     });
@@ -315,6 +324,7 @@ const POS = () => {
     setProcessing(false);
     toast({ title: `Sale of ${formatUGX(cartTotal)} completed!` });
     setCart([]);
+    setTableId('');
     fetchData();
   };
 
@@ -449,6 +459,16 @@ const POS = () => {
                   {customers.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
+
+              {isRestaurant && restaurantTables.length > 0 && (
+                <Select value={tableId || 'none'} onValueChange={setTableId}>
+                  <SelectTrigger className="w-full"><SelectValue placeholder="No table" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No table</SelectItem>
+                    {restaurantTables.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              )}
 
               <Button
                 className="w-full text-base h-12"

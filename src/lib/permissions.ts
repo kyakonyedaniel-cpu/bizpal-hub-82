@@ -9,8 +9,9 @@ export const roleRoutes: Record<Role, string[] | 'all'> = {
   manager: [
     '/dashboard', '/pos', '/sales', '/inventory', '/expenses',
     '/customers', '/reports', '/ai-insights', '/branches',
+    '/restaurant', '/appointments',
   ],
-  cashier: ['/pos', '/sales', '/inventory'],
+  cashier: ['/pos', '/sales', '/inventory', '/appointments'],
 };
 
 export const canAccess = (role: Role, path: string) => {

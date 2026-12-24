@@ -31,6 +31,8 @@ const StaffManagement = lazy(() => import("./pages/StaffManagement"));
 const Subscription = lazy(() => import("./pages/Subscription"));
 const AIInsights = lazy(() => import("./pages/AIInsights"));
 const AdminPayments = lazy(() => import("./pages/AdminPayments"));
+const Restaurant = lazy(() => import("./pages/Restaurant"));
+const Appointments = lazy(() => import("./pages/Appointments"));
 
 const queryClient = new QueryClient();
 
@@ -84,6 +86,8 @@ const App = () => (
                 <Route path="/ai-insights" element={<ProtectedRoute><AIInsights /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/admin/payments" element={<ProtectedRoute><AdminPayments /></ProtectedRoute>} />
+                <Route path="/restaurant" element={<ProtectedRoute><Restaurant /></ProtectedRoute>} />
+                <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </BrowserRouter>

@@ -8,7 +8,7 @@ import {
   type SmartBizBackup,
 } from '@/lib/backup';
 
-const emptyData = () => ({ branches: [], customers: [], products: [], staff: [], expenses: [], sales: [] });
+const emptyData = () => ({ branches: [], customers: [], products: [], staff: [], expenses: [], sales: [], restaurant_tables: [], appointments: [] });
 
 const makeBackup = (data: Partial<Record<keyof SmartBizBackup['data'], BackupRow[]>>): SmartBizBackup => ({
   app: 'SmartBiz Manager',
@@ -27,6 +27,8 @@ const emptyExisting = (): ExistingSnapshot => ({
   staff: [],
   expenses: [],
   sales: [],
+  restaurant_tables: [],
+  appointments: [],
 });
 
 describe('parseBackup', () => {
@@ -116,6 +118,25 @@ describe('planRestore', () => {
     const plan = planRestore(backup, existing, 'current-user', 'free');
 
     expect(plan.blockedReason).toMatch(/20 products.*21/);
+  });
+
+  it('restores restaurant tables, appointments and sale table links', () => {
+    const backup = makeBackup({
+      restaurant_tables: [{ id: 't1', name: 'Table 1', capacity: 4, is_active: true }],
+      customers: [{ id: 'c1', name: 'Amina' }],
+      products: [{ id: 'p1', name: 'Pilau', price: 12000, stock_quantity: 20, expiry_date: '2026-12-31' }],
+      appointments: [{ id: 'a1', customer_id: 'c1', customer_name: 'Amina', service_name: 'Haircut', starts_at: '2026-12-25T09:00:00Z', duration_minutes: 45, status: 'booked' }],
+      sales: [{ id: 's1', product_id: 'p1', table_id: 't1', quantity: 1, unit_price: 12000, total_amount: 12000 }],
+    });
+
+    const plan = planRestore(backup, emptyExisting(), 'current-user', 'premium');
+
+    expect(plan.inserts.restaurant_tables).toHaveLength(1);
+    expect(plan.inserts.appointments).toHaveLength(1);
+    expect(plan.inserts.appointments[0].customer_id).toBe('c1');
+    expect(plan.inserts.sales[0].table_id).toBe('t1');
+    expect(plan.inserts.products[0].expiry_date).toBe('2026-12-31');
+    expect(plan.blockedReason).toBeNull();
   });
 });
 

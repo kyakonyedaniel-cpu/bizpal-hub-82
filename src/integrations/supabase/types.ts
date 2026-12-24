@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      appointments: {
+        Row: {
+          created_at: string
+          customer_id: string | null
+          customer_name: string
+          duration_minutes: number
+          id: string
+          notes: string | null
+          product_id: string | null
+          service_name: string | null
+          staff_name: string | null
+          starts_at: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          customer_id?: string | null
+          customer_name: string
+          duration_minutes?: number
+          id?: string
+          notes?: string | null
+          product_id?: string | null
+          service_name?: string | null
+          staff_name?: string | null
+          starts_at: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          customer_id?: string | null
+          customer_name?: string
+          duration_minutes?: number
+          id?: string
+          notes?: string | null
+          product_id?: string | null
+          service_name?: string | null
+          staff_name?: string | null
+          starts_at?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       audit_logs: {
         Row: {
           action: string
@@ -209,6 +257,7 @@ export type Database = {
           cost_price: number | null
           created_at: string
           description: string | null
+          expiry_date: string | null
           id: string
           image_url: string | null
           low_stock_threshold: number
@@ -225,6 +274,7 @@ export type Database = {
           cost_price?: number | null
           created_at?: string
           description?: string | null
+          expiry_date?: string | null
           id?: string
           image_url?: string | null
           low_stock_threshold?: number
@@ -241,6 +291,7 @@ export type Database = {
           cost_price?: number | null
           created_at?: string
           description?: string | null
+          expiry_date?: string | null
           id?: string
           image_url?: string | null
           low_stock_threshold?: number
@@ -329,6 +380,36 @@ export type Database = {
         }
         Relationships: []
       }
+      restaurant_tables: {
+        Row: {
+          capacity: number
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          capacity?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          capacity?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       sales: {
         Row: {
           branch_id: string | null
@@ -341,6 +422,7 @@ export type Database = {
           quantity: number
           sale_date: string
           sale_profit: number | null
+          table_id: string | null
           total_amount: number
           unit_price: number
           user_id: string
@@ -356,6 +438,7 @@ export type Database = {
           quantity?: number
           sale_date?: string
           sale_profit?: number | null
+          table_id?: string | null
           total_amount: number
           unit_price: number
           user_id: string
@@ -371,6 +454,7 @@ export type Database = {
           quantity?: number
           sale_date?: string
           sale_profit?: number | null
+          table_id?: string | null
           total_amount?: number
           unit_price?: number
           user_id?: string

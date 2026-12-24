@@ -1,7 +1,8 @@
 import { supabase } from '@/integrations/supabase/client';
 import { PAGE_SIZE } from '@/lib/fetchAllPages';
+import { normalizeBusinessTypes } from '@/lib/businessTypes';
 
-export const BACKUP_TABLES = ['branches', 'customers', 'products', 'staff', 'expenses', 'sales'] as const;
+export const BACKUP_TABLES = ['branches', 'customers', 'products', 'staff', 'expenses', 'sales', 'restaurant_tables', 'appointments'] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
 export type BackupRow = Record<string, unknown>;
@@ -10,6 +11,8 @@ export interface BackupProfileSettings {
   business_name: string | null;
   whatsapp_number: string | null;
   whatsapp_reports_enabled: boolean;
+  /** Null when the backup predates business types (leave untouched on restore). */
+  business_types: string[] | null;
 }
 
 export interface SmartBizBackup {
@@ -29,6 +32,8 @@ export interface ExistingSnapshot {
   staff: { id: string }[];
   expenses: { id: string }[];
   sales: { id: string }[];
+  restaurant_tables: { id: string }[];
+  appointments: { id: string }[];
 }
 
 type InsertRow = Record<string, unknown>;
@@ -94,21 +99,23 @@ async function fetchTableStrict(userId: string, table: BackupTable): Promise<Bac
 }
 
 export async function createBackup(userId: string): Promise<SmartBizBackup> {
-  const [branches, customers, products, staff, expenses, sales, profileRes] = await Promise.all([
+  const [branches, customers, products, staff, expenses, sales, restaurantTables, appointments, profileRes] = await Promise.all([
     fetchTableStrict(userId, 'branches'),
     fetchTableStrict(userId, 'customers'),
     fetchTableStrict(userId, 'products'),
     fetchTableStrict(userId, 'staff'),
     fetchTableStrict(userId, 'expenses'),
     fetchTableStrict(userId, 'sales'),
+    fetchTableStrict(userId, 'restaurant_tables'),
+    fetchTableStrict(userId, 'appointments'),
     supabase
       .from('profiles')
-      .select('business_name, whatsapp_number, whatsapp_reports_enabled')
+      .select('business_name, whatsapp_number, whatsapp_reports_enabled, business_types')
       .eq('user_id', userId)
       .maybeSingle(),
   ]);
 
-  const p = profileRes.data as BackupProfileSettings | null;
+  const p = profileRes.data as (BackupProfileSettings & { business_types?: string[] | null }) | null;
 
   return {
     app: 'SmartBiz Manager',
@@ -121,9 +128,10 @@ export async function createBackup(userId: string): Promise<SmartBizBackup> {
           business_name: p.business_name ?? null,
           whatsapp_number: p.whatsapp_number ?? null,
           whatsapp_reports_enabled: p.whatsapp_reports_enabled === true,
+          business_types: normalizeBusinessTypes(p.business_types),
         }
       : null,
-    data: { branches, customers, products, staff, expenses, sales },
+    data: { branches, customers, products, staff, expenses, sales, restaurant_tables: restaurantTables, appointments },
   };
 }
 
@@ -158,7 +166,7 @@ export function parseBackup(text: string): SmartBizBackup {
     throw new Error('This backup was made by a newer version of SmartBiz. Please update the app and try again.');
   }
   const rawData = isRecord(parsed.data) ? parsed.data : {};
-  const data = { branches: [], customers: [], products: [], staff: [], expenses: [], sales: [] } as Record<BackupTable, BackupRow[]>;
+  const data = { branches: [], customers: [], products: [], staff: [], expenses: [], sales: [], restaurant_tables: [], appointments: [] } as Record<BackupTable, BackupRow[]>;
   for (const table of BACKUP_TABLES) {
     const rows = rawData[table];
     if (rows === undefined) continue;
@@ -172,6 +180,9 @@ export function parseBackup(text: string): SmartBizBackup {
       business_name: nullableStr(parsed.profile, 'business_name'),
       whatsapp_number: nullableStr(parsed.profile, 'whatsapp_number'),
       whatsapp_reports_enabled: parsed.profile.whatsapp_reports_enabled === true,
+      business_types: Array.isArray(parsed.profile.business_types)
+        ? normalizeBusinessTypes(parsed.profile.business_types)
+        : null,
     };
   }
 
@@ -187,13 +198,15 @@ export function parseBackup(text: string): SmartBizBackup {
 }
 
 export async function fetchExistingSnapshot(userId: string): Promise<ExistingSnapshot> {
-  const [branches, customers, products, staff, expenses, sales] = await Promise.all([
+  const [branches, customers, products, staff, expenses, sales, restaurantTables, appointments] = await Promise.all([
     fetchTableStrict(userId, 'branches'),
     fetchTableStrict(userId, 'customers'),
     fetchTableStrict(userId, 'products'),
     fetchTableStrict(userId, 'staff'),
     fetchTableStrict(userId, 'expenses'),
     fetchTableStrict(userId, 'sales'),
+    fetchTableStrict(userId, 'restaurant_tables'),
+    fetchTableStrict(userId, 'appointments'),
   ]);
   const onlyIds = (rows: BackupRow[]) => rows.map(r => ({ id: str(r, 'id') })).filter(r => r.id);
   return {
@@ -203,6 +216,8 @@ export async function fetchExistingSnapshot(userId: string): Promise<ExistingSna
     staff: onlyIds(staff),
     expenses: onlyIds(expenses),
     sales: onlyIds(sales),
+    restaurant_tables: onlyIds(restaurantTables),
+    appointments: onlyIds(appointments),
   };
 }
 
@@ -218,9 +233,9 @@ export function planRestore(
   currentUserId: string,
   plan: string | null | undefined,
 ): RestorePlan {
-  const counts = { branches: 0, customers: 0, products: 0, staff: 0, expenses: 0, sales: 0 } as Record<BackupTable, number>;
-  const skipped = { branches: 0, customers: 0, products: 0, staff: 0, expenses: 0, sales: 0 } as Record<BackupTable, number>;
-  const inserts = { branches: [], customers: [], products: [], staff: [], expenses: [], sales: [] } as Record<BackupTable, InsertRow[]>;
+  const counts = { branches: 0, customers: 0, products: 0, staff: 0, expenses: 0, sales: 0, restaurant_tables: 0, appointments: 0 } as Record<BackupTable, number>;
+  const skipped = { branches: 0, customers: 0, products: 0, staff: 0, expenses: 0, sales: 0, restaurant_tables: 0, appointments: 0 } as Record<BackupTable, number>;
+  const inserts = { branches: [], customers: [], products: [], staff: [], expenses: [], sales: [], restaurant_tables: [], appointments: [] } as Record<BackupTable, InsertRow[]>;
   const stockFixes: { id: string; stock_quantity: number }[] = [];
 
   for (const table of BACKUP_TABLES) counts[table] = backup.data[table].length;
@@ -246,6 +261,26 @@ export function planRestore(
     if (typeof value !== 'string' || value === '') return null;
     return branchMap.get(value) ?? null;
   };
+
+  // Restaurant tables (sales may point at them)
+  const restaurantTableIds = new Set(existing.restaurant_tables.map(t => t.id));
+  const restaurantTableMap = new Map<string, string>();
+  for (const row of backup.data.restaurant_tables) {
+    const id = str(row, 'id');
+    const name = str(row, 'name').trim();
+    if (!id || !name) { skipped.restaurant_tables++; continue; }
+    restaurantTableMap.set(id, id);
+    if (restaurantTableIds.has(id)) { skipped.restaurant_tables++; continue; }
+    inserts.restaurant_tables.push({
+      id,
+      user_id: currentUserId,
+      name,
+      capacity: Math.max(1, Math.trunc(num(row, 'capacity', 4))),
+      is_active: row.is_active !== false,
+      created_at: optionalDate(row, 'created_at'),
+      updated_at: optionalDate(row, 'updated_at'),
+    });
+  }
 
   // Customers
   const customerIds = new Set(existing.customers.map(c => c.id));
@@ -308,12 +343,39 @@ export function planRestore(
       cost_price: nullableNum(row, 'cost_price'),
       stock_quantity: stock,
       low_stock_threshold: Math.trunc(num(row, 'low_stock_threshold', 5)),
+      expiry_date: nullableStr(row, 'expiry_date'),
       created_at: optionalDate(row, 'created_at'),
       updated_at: optionalDate(row, 'updated_at'),
     });
     productMap.set(id, id);
     stockByProductId.set(id, stock);
     if (barcodeKey) existingBarcodes.set(barcodeKey, id);
+  }
+
+  // Appointments (customer/product links remapped when present)
+  const appointmentIds = new Set(existing.appointments.map(a => a.id));
+  for (const row of backup.data.appointments) {
+    const id = str(row, 'id');
+    const customerName = str(row, 'customer_name').trim();
+    const startsAt = optionalDate(row, 'starts_at');
+    if (!id || !customerName || !startsAt) { skipped.appointments++; continue; }
+    if (appointmentIds.has(id)) { skipped.appointments++; continue; }
+    const status = str(row, 'status');
+    inserts.appointments.push({
+      id,
+      user_id: currentUserId,
+      customer_id: typeof row.customer_id === 'string' ? (customerMap.get(row.customer_id) ?? null) : null,
+      customer_name: customerName,
+      service_name: nullableStr(row, 'service_name'),
+      product_id: typeof row.product_id === 'string' ? (productMap.get(row.product_id) ?? null) : null,
+      staff_name: nullableStr(row, 'staff_name'),
+      starts_at: startsAt,
+      duration_minutes: Math.max(1, Math.trunc(num(row, 'duration_minutes', 60))),
+      status: status === 'done' || status === 'cancelled' ? status : 'booked',
+      notes: nullableStr(row, 'notes'),
+      created_at: optionalDate(row, 'created_at'),
+      updated_at: optionalDate(row, 'updated_at'),
+    });
   }
 
   // Staff (business_id becomes the new owner)
@@ -374,6 +436,7 @@ export function planRestore(
       user_id: currentUserId,
       branch_id: mapBranch(row.branch_id),
       customer_id: typeof row.customer_id === 'string' ? (customerMap.get(row.customer_id) ?? null) : null,
+      table_id: typeof row.table_id === 'string' ? (restaurantTableMap.get(row.table_id) ?? null) : null,
       product_id: productId,
       quantity: Math.max(1, Math.trunc(num(row, 'quantity', 1))),
       unit_price: unitPrice,
@@ -450,9 +513,11 @@ export async function applyRestore(plan: RestorePlan, userId: string): Promise<R
 
   const inserted: Record<BackupTable, number> = {
     branches: await insertChunked('branches', plan.inserts.branches),
+    restaurant_tables: await insertChunked('restaurant_tables', plan.inserts.restaurant_tables),
     customers: await insertChunked('customers', plan.inserts.customers),
     products: await insertChunked('products', plan.inserts.products),
     staff: await insertChunked('staff', plan.inserts.staff),
+    appointments: await insertChunked('appointments', plan.inserts.appointments),
     expenses: await insertChunked('expenses', plan.inserts.expenses),
     sales: await insertChunked('sales', plan.inserts.sales),
   };
@@ -486,6 +551,7 @@ export async function applyRestore(plan: RestorePlan, userId: string): Promise<R
       business_name: plan.profileSettings.business_name,
       whatsapp_number: plan.profileSettings.whatsapp_number,
       whatsapp_reports_enabled: plan.profileSettings.whatsapp_reports_enabled,
+      ...(plan.profileSettings.business_types !== null ? { business_types: plan.profileSettings.business_types } : {}),
     }).eq('user_id', userId);
   }
 
@@ -499,6 +565,7 @@ export function buildSpreadsheetRows(backup: SmartBizBackup): Record<string, She
   const branchName = new Map(backup.data.branches.map(r => [str(r, 'id'), str(r, 'branch_name')]));
   const customerName = new Map(backup.data.customers.map(r => [str(r, 'id'), str(r, 'name')]));
   const productName = new Map(backup.data.products.map(r => [str(r, 'id'), str(r, 'name')]));
+  const tableName = new Map(backup.data.restaurant_tables.map(r => [str(r, 'id'), str(r, 'name')]));
   const lookup = (map: Map<string, string>, id: unknown) =>
     typeof id === 'string' && id !== '' ? (map.get(id) ?? id) : null;
 
@@ -512,6 +579,7 @@ export function buildSpreadsheetRows(backup: SmartBizBackup): Record<string, She
       'Cost Price': nullableNum(r, 'cost_price'),
       Stock: Math.trunc(num(r, 'stock_quantity', 0)),
       'Low Stock Alert': Math.trunc(num(r, 'low_stock_threshold', 5)),
+      'Expiry Date': nullableStr(r, 'expiry_date'),
       Description: nullableStr(r, 'description'),
       'Image URL': nullableStr(r, 'image_url'),
       Created: nullableStr(r, 'created_at'),
@@ -526,6 +594,7 @@ export function buildSpreadsheetRows(backup: SmartBizBackup): Record<string, She
       Profit: nullableNum(r, 'sale_profit'),
       'Payment Method': nullableStr(r, 'payment_method'),
       Customer: lookup(customerName, r.customer_id),
+      Table: lookup(tableName, r.table_id),
       Branch: lookup(branchName, r.branch_id),
       Notes: nullableStr(r, 'notes'),
     })),
@@ -555,6 +624,21 @@ export function buildSpreadsheetRows(backup: SmartBizBackup): Record<string, She
       Email: str(r, 'email'),
       Role: nullableStr(r, 'role'),
       Created: nullableStr(r, 'created_at'),
+    })),
+    'Restaurant Tables': backup.data.restaurant_tables.map(r => ({
+      Name: str(r, 'name'),
+      Capacity: Math.trunc(num(r, 'capacity', 4)),
+      Active: r.is_active === false ? 'No' : 'Yes',
+      Created: nullableStr(r, 'created_at'),
+    })),
+    Appointments: backup.data.appointments.map(r => ({
+      Client: str(r, 'customer_name'),
+      Service: nullableStr(r, 'service_name'),
+      Staff: nullableStr(r, 'staff_name'),
+      Starts: nullableStr(r, 'starts_at'),
+      Duration: Math.trunc(num(r, 'duration_minutes', 60)),
+      Status: nullableStr(r, 'status'),
+      Notes: nullableStr(r, 'notes'),
     })),
   };
 }

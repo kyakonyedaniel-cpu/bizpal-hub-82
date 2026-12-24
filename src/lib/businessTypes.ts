@@ -53,9 +53,9 @@ const ACTIONS_BY_TYPE: Record<string, QuickAction[]> = {
     { label: 'Inventory', href: '/inventory' },
   ],
   restaurant: [
+    { label: 'Tables & orders', href: '/restaurant' },
     { label: 'Sell (POS)', href: '/pos' },
     { label: 'Expenses', href: '/expenses' },
-    { label: 'Reports', href: '/reports' },
   ],
   pharmacy: [
     { label: 'Medicines (Inventory)', href: '/inventory' },
@@ -73,9 +73,9 @@ const ACTIONS_BY_TYPE: Record<string, QuickAction[]> = {
     { label: 'Sell (POS)', href: '/pos' },
   ],
   'salon-beauty': [
+    { label: 'Appointments', href: '/appointments' },
     { label: 'Customers', href: '/customers' },
     { label: 'Sell (POS)', href: '/pos' },
-    { label: 'Expenses', href: '/expenses' },
   ],
   electronics: [
     { label: 'Inventory', href: '/inventory' },

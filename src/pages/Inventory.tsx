@@ -16,6 +16,7 @@ import { usePlanLimits } from '@/hooks/usePlanLimits';
 import UpgradeModal from '@/components/UpgradeModal';
 import { logAudit } from '@/lib/audit';
 import { cacheRows, getCachedRows, getPendingUpserts, inventoryCacheKey, mergePendingById, queueUpsert } from '@/lib/offlineDb';
+import { expiryStatus } from '@/lib/expiry';
 
 const Inventory = () => {
   const { user } = useAuth();
@@ -29,7 +30,7 @@ const Inventory = () => {
   const [scannerOpen, setScannerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState({
-    name: '', price: '', cost_price: '', stock_quantity: '', low_stock_threshold: '5', category: '', description: '', branch_id: '', barcode: '',
+    name: '', price: '', cost_price: '', stock_quantity: '', low_stock_threshold: '5', category: '', description: '', branch_id: '', barcode: '', expiry_date: '',
   });
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
@@ -57,7 +58,7 @@ const Inventory = () => {
   useEffect(() => { fetchProducts(); }, [user, currentBranch, allBranchesMode]);
 
   const resetForm = () => {
-    setForm({ name: '', price: '', cost_price: '', stock_quantity: '', low_stock_threshold: '5', category: '', description: '', branch_id: '', barcode: '' });
+    setForm({ name: '', price: '', cost_price: '', stock_quantity: '', low_stock_threshold: '5', category: '', description: '', branch_id: '', barcode: '', expiry_date: '' });
     setEditing(null);
     setImageFile(null);
     setDuplicate(null);
@@ -134,6 +135,7 @@ const Inventory = () => {
       category: form.category || null,
       description: form.description || null,
       barcode: form.barcode || null,
+      expiry_date: form.expiry_date || null,
       user_id: user.id,
       branch_id: form.branch_id || ((!allBranchesMode && currentBranch) ? currentBranch.id : null),
     };
@@ -191,6 +193,7 @@ const Inventory = () => {
       description: product.description || '',
       branch_id: product.branch_id || '',
       barcode: product.barcode || '',
+      expiry_date: product.expiry_date || '',
     });
     setImageFile(null);
     setOpen(true);
@@ -345,6 +348,10 @@ const Inventory = () => {
                 </div>
               </div>
               <div className="space-y-2">
+                <Label>Expiry Date <span className="font-normal text-muted-foreground">(pharmacy / perishables)</span></Label>
+                <Input type="date" value={form.expiry_date} onChange={e => setForm({ ...form, expiry_date: e.target.value })} />
+              </div>
+              <div className="space-y-2">
                 <Label>Category</Label>
                 <Input value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} placeholder="e.g., Electronics" />
               </div>
@@ -380,12 +387,13 @@ const Inventory = () => {
                   <TableHead>Price</TableHead>
                   <TableHead>Cost</TableHead>
                   <TableHead>Stock</TableHead>
+                  <TableHead>Expiry</TableHead>
                   <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {products.length === 0 ? (
-                  <TableRow><TableCell colSpan={8} className="text-center text-muted-foreground">No products yet</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">No products yet</TableCell></TableRow>
                 ) : products.map(p => (
                   <TableRow key={p.id}>
                     <TableCell>
@@ -412,6 +420,15 @@ const Inventory = () => {
                         {p.stock_quantity <= p.low_stock_threshold && <AlertTriangle className="h-3 w-3" />}
                         {p.stock_quantity}
                       </span>
+                    </TableCell>
+                    <TableCell>
+                      {(() => {
+                        const status = expiryStatus(p.expiry_date);
+                        if (!status) return <span className="text-sm text-muted-foreground">—</span>;
+                        if (status === 'expired') return <span className="inline-flex items-center gap-1 text-sm font-medium text-destructive"><AlertTriangle className="h-3 w-3" />Expired {p.expiry_date}</span>;
+                        if (status === 'soon') return <span className="inline-flex items-center gap-1 text-sm font-medium text-warning"><AlertTriangle className="h-3 w-3" />{p.expiry_date}</span>;
+                        return <span className="text-sm text-muted-foreground">{p.expiry_date}</span>;
+                      })()}
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-1">

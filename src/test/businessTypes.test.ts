@@ -30,7 +30,7 @@ describe('quickActionsFor', () => {
 
   it('skips types without specific actions (e.g. other)', () => {
     const actions = quickActionsFor(['other', 'restaurant']);
-    expect(actions[0].href).toBe('/pos');
+    expect(actions[0].href).toBe('/restaurant');
     expect(actions.map(a => a.href)).toContain('/expenses');
   });
 

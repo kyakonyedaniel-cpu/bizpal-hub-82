@@ -11,6 +11,7 @@ import { Users, BarChart3, Monitor, ArrowRight } from 'lucide-react';
 import { useRole } from '@/hooks/useRole';
 import { canAccess } from '@/lib/permissions';
 import { businessTypeLabels, quickActionsFor } from '@/lib/businessTypes';
+import { expiryStatus } from '@/lib/expiry';
 import { format, startOfWeek } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { fetchAllPages } from '@/lib/fetchAllPages';
@@ -26,6 +27,8 @@ interface DashboardData {
   todayProfit: number;
   weeklyProfit: number;
   lowStockProducts: { name: string; stock_quantity: number }[];
+  expiredProducts: { name: string; expiry_date: string }[];
+  expiringSoonProducts: { name: string; expiry_date: string }[];
   salesByMethod: { method: string; total: number }[];
   topProfitableProducts: { name: string; profit: number }[];
 }
@@ -38,6 +41,7 @@ const Dashboard = () => {
     totalSales: 0, totalExpenses: 0, todaySales: 0, todaySalesCount: 0,
     todayProfit: 0, weeklyProfit: 0,
     lowStockProducts: [], salesByMethod: [], topProfitableProducts: [],
+    expiredProducts: [], expiringSoonProducts: [],
   });
   const [loading, setLoading] = useState(true);
   const [referralCode, setReferralCode] = useState('');
@@ -73,7 +77,7 @@ const Dashboard = () => {
         return branchId ? q.eq('branch_id', branchId) : q;
       };
       const productsQuery = () => {
-        const q = supabase.from('products').select('name, stock_quantity, low_stock_threshold').eq('user_id', user.id);
+        const q = supabase.from('products').select('name, stock_quantity, low_stock_threshold, expiry_date').eq('user_id', user.id);
         return branchId ? q.eq('branch_id', branchId) : q;
       };
       let profitQuery = supabase.from('sales').select('sale_profit, products(name)').eq('user_id', user.id).gt('sale_profit', 0).order('sale_profit', { ascending: false }).limit(5);
@@ -105,6 +109,12 @@ const Dashboard = () => {
       });
       const salesByMethod = Object.entries(methodMap).map(([method, total]) => ({ method, total }));
       const lowStockProducts = products.filter(p => p.stock_quantity <= p.low_stock_threshold);
+      const expiredProducts = products
+        .filter(p => expiryStatus(p.expiry_date) === 'expired')
+        .map(p => ({ name: p.name, expiry_date: p.expiry_date as string }));
+      const expiringSoonProducts = products
+        .filter(p => expiryStatus(p.expiry_date) === 'soon')
+        .map(p => ({ name: p.name, expiry_date: p.expiry_date as string }));
 
       // Aggregate profit by product name
       const profitMap: Record<string, number> = {};
@@ -123,7 +133,7 @@ const Dashboard = () => {
       setBusinessTypes(profileRes.data?.business_types || []);
       setSubscription(subRes.data?.[0] || null);
 
-      setData({ totalSales, totalExpenses, todaySales: todaySalesTotal, todaySalesCount: todaySales.length, todayProfit, weeklyProfit, lowStockProducts, salesByMethod, topProfitableProducts });
+      setData({ totalSales, totalExpenses, todaySales: todaySalesTotal, todaySalesCount: todaySales.length, todayProfit, weeklyProfit, lowStockProducts, expiredProducts, expiringSoonProducts, salesByMethod, topProfitableProducts });
       setLoading(false);
     };
     fetchData();
@@ -307,6 +317,38 @@ const Dashboard = () => {
                   <div key={p.name} className="flex items-center justify-between bg-destructive/5 rounded-lg p-3">
                     <span className="text-sm font-medium">{p.name}</span>
                     <span className="text-sm font-heading font-bold text-destructive">{p.stock_quantity} left</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card">
+          <CardHeader>
+            <CardTitle className="text-lg font-heading flex items-center gap-2">
+              <AlertTriangle className={`h-4 w-4 ${data.expiredProducts.length > 0 ? 'text-destructive' : 'text-warning'}`} />
+              Expiry Alerts
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {data.expiredProducts.length === 0 && data.expiringSoonProducts.length === 0 ? (
+              <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                <Package className="h-4 w-4" />
+                No products are expiring.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {data.expiredProducts.map(p => (
+                  <div key={p.name} className="flex items-center justify-between bg-destructive/5 rounded-lg p-3">
+                    <span className="text-sm font-medium">{p.name}</span>
+                    <span className="text-sm font-heading font-bold text-destructive">Expired {p.expiry_date}</span>
+                  </div>
+                ))}
+                {data.expiringSoonProducts.map(p => (
+                  <div key={p.name} className="flex items-center justify-between bg-warning/10 rounded-lg p-3">
+                    <span className="text-sm font-medium">{p.name}</span>
+                    <span className="text-sm font-heading font-bold text-warning">Expires {p.expiry_date}</span>
                   </div>
                 ))}
               </div>
