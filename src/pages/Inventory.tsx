@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, Pencil, Trash2, AlertTriangle, ImagePlus, Package, ScanBarcode, Lock } from 'lucide-react';
+import { Plus, Pencil, Trash2, AlertTriangle, ImagePlus, Package, ScanBarcode, Lock, Upload, FileSpreadsheet } from 'lucide-react';
 import { formatUGX } from '@/lib/currency';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import { usePlanLimits } from '@/hooks/usePlanLimits';
@@ -18,6 +18,10 @@ import { logAudit } from '@/lib/audit';
 import { cacheRows, getCachedRows, getPendingUpserts, inventoryCacheKey, mergePendingById, queueUpsert } from '@/lib/offlineDb';
 import { expiryStatus } from '@/lib/expiry';
 import { useBusiness } from '@/contexts/BusinessContext';
+import {
+  BULK_TEMPLATE_EXAMPLES, BULK_TEMPLATE_HEADERS, cellToString, parseDelimitedText, rowsToProducts,
+  type BulkParseResult,
+} from '@/lib/bulkImport';
 
 const Inventory = () => {
   const { user } = useAuth();
@@ -36,6 +40,12 @@ const Inventory = () => {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
   const [pendingProductIds, setPendingProductIds] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkPaste, setBulkPaste] = useState('');
+  const [bulkResult, setBulkResult] = useState<BulkParseResult | null>(null);
+  const [bulkBranchId, setBulkBranchId] = useState('');
+  const [importing, setImporting] = useState(false);
+  const bulkFileRef = useRef<HTMLInputElement>(null);
   const { businessTypes, activeBusinessType } = useBusiness();
   const stampType = activeBusinessType ?? businessTypes[0] ?? null;
   const planLimits = usePlanLimits();
@@ -250,6 +260,100 @@ const Inventory = () => {
     }, 200);
   };
 
+  const processBulkRows = (rows: string[][]) => {
+    const existing = products
+      .filter(p => p.barcode)
+      .map(p => ({ barcode: String(p.barcode), name: String(p.name) }));
+    setBulkResult(rowsToProducts(rows, existing));
+  };
+
+  const handleBulkFile = async (file: File) => {
+    try {
+      // CSVs go through the text parser so values like expiry dates stay intact;
+      // Excel files need the XLSX reader (date cells become Date objects there).
+      if (file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv') {
+        processBulkRows(parseDelimitedText(await file.text()));
+        return;
+      }
+      const XLSX = await import('xlsx');
+      const workbook = XLSX.read(await file.arrayBuffer());
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' }) as unknown[][];
+      processBulkRows(rows.map(row => row.map(cell => cellToString(cell))));
+    } catch {
+      toast({ title: 'Could not read that file', description: 'Use an Excel (.xlsx) or CSV file with the template columns.', variant: 'destructive' });
+    }
+  };
+
+  const handleBulkPaste = () => {
+    if (!bulkPaste.trim()) return;
+    processBulkRows(parseDelimitedText(bulkPaste));
+  };
+
+  const downloadBulkTemplate = async () => {
+    const XLSX = await import('xlsx');
+    const sheet = XLSX.utils.aoa_to_sheet([BULK_TEMPLATE_HEADERS, ...BULK_TEMPLATE_EXAMPLES]);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, sheet, 'Products');
+    XLSX.writeFile(workbook, 'SmartBiz_Inventory_Template.xlsx');
+  };
+
+  const closeBulk = () => {
+    setBulkOpen(false);
+    setBulkResult(null);
+    setBulkPaste('');
+    if (bulkFileRef.current) bulkFileRef.current.value = '';
+  };
+
+  const handleBulkImport = async () => {
+    if (!user || !bulkResult || bulkResult.valid.length === 0 || importing) return;
+    if (!planLimits.isPremium && planLimits.productCount + bulkResult.valid.length > planLimits.maxProducts) {
+      setUpgradeOpen(true);
+      return;
+    }
+    setImporting(true);
+    try {
+      const branchId = bulkBranchId || ((!allBranchesMode && currentBranch) ? currentBranch.id : null);
+      const payloads = bulkResult.valid.map(p => ({
+        id: crypto.randomUUID(),
+        user_id: user.id,
+        branch_id: branchId,
+        business_type: stampType,
+        ...p,
+      }));
+
+      if (!navigator.onLine) {
+        for (const payload of payloads) await queueUpsert('products', payload);
+        toast({ title: 'Products saved offline', description: `${payloads.length} products will sync when you are back online.` });
+        closeBulk();
+        fetchProducts();
+        return;
+      }
+
+      let imported = 0;
+      for (let i = 0; i < payloads.length; i += 100) {
+        const { error } = await supabase.from('products').insert(payloads.slice(i, i + 100));
+        if (error) {
+          toast({
+            title: 'Import stopped',
+            description: `${imported} products imported. Error: ${error.message}`,
+            variant: 'destructive',
+          });
+          break;
+        }
+        imported = Math.min(i + 100, payloads.length);
+      }
+      if (imported === payloads.length) {
+        toast({ title: 'Import complete', description: `${imported} products added.` });
+        logAudit('create', 'product_bulk', null, { count: imported });
+        closeBulk();
+      }
+      fetchProducts();
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       <UpgradeModal
@@ -268,6 +372,10 @@ const Inventory = () => {
             </p>
           )}
         </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => { setBulkBranchId((!allBranchesMode && currentBranch) ? currentBranch.id : ''); setBulkOpen(true); }}>
+            <Upload className="h-4 w-4 mr-2" />Bulk Import
+          </Button>
         <Dialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) resetForm(); }}>
           <DialogTrigger asChild>
             <Button onClick={(e) => {
@@ -377,6 +485,7 @@ const Inventory = () => {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <Card className="glass-card">
@@ -449,6 +558,101 @@ const Inventory = () => {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={bulkOpen} onOpenChange={v => { if (!v) closeBulk(); else setBulkOpen(true); }}>
+        <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="font-heading">Bulk Import Products</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={downloadBulkTemplate}>
+                <FileSpreadsheet className="h-4 w-4 mr-2" />Download template
+              </Button>
+              <Button variant="outline" onClick={() => bulkFileRef.current?.click()}>
+                <Upload className="h-4 w-4 mr-2" />Choose Excel / CSV file
+              </Button>
+              <input
+                ref={bulkFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (file) handleBulkFile(file);
+                }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Columns: Name, Barcode, Category, Selling Price, Cost Price, Stock Quantity, Low Stock Alert, Expiry Date, Description.
+              The first row should be those headers. Bad rows are listed and skipped — valid rows still import.
+            </p>
+
+            <div className="space-y-2">
+              <Label>Or paste rows from Excel / Google Sheets</Label>
+              <textarea
+                value={bulkPaste}
+                onChange={e => setBulkPaste(e.target.value)}
+                rows={5}
+                placeholder={'Name\tSelling Price\tCost Price\tStock Quantity\nSugar 1kg\t5000\t4200\t24'}
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+              <Button variant="secondary" size="sm" onClick={handleBulkPaste} disabled={!bulkPaste.trim()}>
+                Preview pasted rows
+              </Button>
+            </div>
+
+            {branches.length > 0 && (
+              <div className="space-y-2">
+                <Label>Branch for imported products</Label>
+                <select
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                  value={bulkBranchId}
+                  onChange={e => setBulkBranchId(e.target.value)}
+                >
+                  <option value="">Current branch / none</option>
+                  {branches.map(b => <option key={b.id} value={b.id}>{b.branch_name}</option>)}
+                </select>
+              </div>
+            )}
+
+            {bulkResult && (
+              <div className="space-y-3 rounded-lg border border-border/60 bg-muted/30 p-3">
+                <p className="text-sm font-medium">
+                  {bulkResult.valid.length} valid product{bulkResult.valid.length === 1 ? '' : 's'}
+                  {bulkResult.errors.length > 0 && (
+                    <span className="text-destructive"> · {bulkResult.errors.length} row{bulkResult.errors.length === 1 ? '' : 's'} skipped</span>
+                  )}
+                </p>
+                {bulkResult.valid.length > 0 && (
+                  <div className="max-h-36 space-y-1 overflow-y-auto text-sm">
+                    {bulkResult.valid.slice(0, 8).map((p, i) => (
+                      <div key={i} className="flex items-center justify-between rounded bg-background/60 px-2 py-1">
+                        <span className="font-medium">{p.name}</span>
+                        <span className="text-muted-foreground">{formatUGX(p.price)} · {p.stock_quantity} in stock</span>
+                      </div>
+                    ))}
+                    {bulkResult.valid.length > 8 && (
+                      <p className="text-xs text-muted-foreground">…and {bulkResult.valid.length - 8} more</p>
+                    )}
+                  </div>
+                )}
+                {bulkResult.errors.length > 0 && (
+                  <ul className="max-h-32 space-y-1 overflow-y-auto text-xs text-destructive">
+                    {bulkResult.errors.slice(0, 8).map((err, i) => (
+                      <li key={i}>Row {err.row}: {err.message}</li>
+                    ))}
+                    {bulkResult.errors.length > 8 && <li>…and {bulkResult.errors.length - 8} more</li>}
+                  </ul>
+                )}
+                <Button className="w-full" onClick={handleBulkImport} disabled={importing || bulkResult.valid.length === 0}>
+                  {importing ? 'Importing...' : `Import ${bulkResult.valid.length} product${bulkResult.valid.length === 1 ? '' : 's'}`}
+                </Button>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <BarcodeScanner
         open={scannerOpen}
