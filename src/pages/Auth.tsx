@@ -9,6 +9,10 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import Logo from '@/components/Logo';
 import { BarChart3, TrendingUp, Package, Users, KeyRound, CheckCircle, MailCheck, Eye, EyeOff } from 'lucide-react';
+import BusinessTypePicker from '@/components/BusinessTypePicker';
+import { normalizeBusinessTypes } from '@/lib/businessTypes';
+
+const PENDING_BUSINESS_TYPES_KEY = 'smartbiz-pending-business-types';
 
 /** Simple password policy shared by sign-up and password reset. */
 const passwordChecks = (pw: string) => ({
@@ -85,6 +89,7 @@ const Auth = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [businessName, setBusinessName] = useState('');
+  const [businessTypes, setBusinessTypes] = useState<string[]>([]);
   const [referralCode, setReferralCode] = useState(searchParams.get('ref') || '');
   const [loading, setLoading] = useState(false);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
@@ -102,6 +107,20 @@ const Auth = () => {
     // set a new password first.
     if (user && !recoveryMode) navigate('/dashboard');
   }, [user, navigate, recoveryMode]);
+
+  // Apply business types chosen at sign-up once a session exists (email
+  // confirmation may delay the first session until after the signup call).
+  useEffect(() => {
+    if (!user) return;
+    const pending = localStorage.getItem(PENDING_BUSINESS_TYPES_KEY);
+    if (!pending) return;
+    let types: string[] = [];
+    try { types = normalizeBusinessTypes(JSON.parse(pending)); } catch { /* ignore */ }
+    localStorage.removeItem(PENDING_BUSINESS_TYPES_KEY);
+    if (types.length > 0) {
+      supabase.from('profiles').update({ business_types: types }).eq('user_id', user.id).then(() => {});
+    }
+  }, [user]);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
@@ -258,15 +277,25 @@ const Auth = () => {
           toast({ title: 'Weak password', description: 'Use at least 8 characters with letters and numbers.', variant: 'destructive' });
           return;
         }
+        const chosenTypes = normalizeBusinessTypes(businessTypes);
+        if (chosenTypes.length > 0) {
+          localStorage.setItem(PENDING_BUSINESS_TYPES_KEY, JSON.stringify(chosenTypes));
+        }
         const { error, data } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/auth` },
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth`,
+            data: { business_types: chosenTypes },
+          },
         });
         if (error) throw error;
         if (data.user && data.session) {
-          if (businessName) {
-            await supabase.from('profiles').update({ business_name: businessName }).eq('user_id', data.user.id);
+          if (businessName || chosenTypes.length > 0) {
+            await supabase.from('profiles').update({
+              ...(businessName ? { business_name: businessName } : {}),
+              ...(chosenTypes.length > 0 ? { business_types: chosenTypes } : {}),
+            }).eq('user_id', data.user.id);
           }
           if (referralCode.trim()) {
             const { data: referrerProfile } = await supabase
@@ -487,6 +516,10 @@ const Auth = () => {
                       <div className="space-y-2">
                         <Label htmlFor="businessName">Business Name</Label>
                         <Input id="businessName" value={businessName} onChange={(e) => setBusinessName(e.target.value)} placeholder="My Business" />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Business Type <span className="font-normal text-muted-foreground">(optional — pick all that apply)</span></Label>
+                        <BusinessTypePicker value={businessTypes} onChange={setBusinessTypes} />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="referralCode">Referral Code {searchParams.get('ref') ? '' : '(optional)'}</Label>

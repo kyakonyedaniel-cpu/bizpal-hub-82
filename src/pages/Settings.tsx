@@ -15,6 +15,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Checkbox } from '@/components/ui/checkbox';
 import type { Factor } from '@supabase/supabase-js';
 import { logAudit } from '@/lib/audit';
+import BusinessTypePicker from '@/components/BusinessTypePicker';
+import { normalizeBusinessTypes } from '@/lib/businessTypes';
 import {
   applyRestore,
   backupFilename,
@@ -39,6 +41,7 @@ const Settings = () => {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<any>(null);
   const [businessName, setBusinessName] = useState('');
+  const [businessTypes, setBusinessTypes] = useState<string[]>([]);
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [whatsappReportsEnabled, setWhatsappReportsEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -67,6 +70,7 @@ const Settings = () => {
       if (data) {
         setProfile(data);
         setBusinessName(data.business_name || '');
+        setBusinessTypes(normalizeBusinessTypes(data.business_types));
         setWhatsappNumber((data as any).whatsapp_number || '');
         setWhatsappReportsEnabled((data as any).whatsapp_reports_enabled || false);
       }
@@ -146,6 +150,7 @@ const Settings = () => {
     setSaving(true);
     const { error } = await supabase.from('profiles').update({
       business_name: businessName,
+      business_types: normalizeBusinessTypes(businessTypes),
       whatsapp_number: whatsappNumber,
       whatsapp_reports_enabled: whatsappReportsEnabled,
     } as any).eq('id', profile.id);
@@ -324,6 +329,11 @@ const Settings = () => {
           <div className="space-y-2">
             <Label>Currency</Label>
             <Input value="UGX — Ugandan Shillings" disabled className="bg-muted" />
+          </div>
+          <div className="space-y-2">
+            <Label>Business Type</Label>
+            <BusinessTypePicker value={businessTypes} onChange={setBusinessTypes} />
+            <p className="text-xs text-muted-foreground">Pick all that apply. This tailors your dashboard quick actions — you can change it anytime.</p>
           </div>
           <Button onClick={handleSave} disabled={saving}>
             {saving ? 'Saving...' : 'Save Changes'}

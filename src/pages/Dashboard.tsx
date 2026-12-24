@@ -6,6 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { TrendingDown, TrendingUp, ShoppingCart, AlertTriangle, Package, Banknote, Building2, Gift, Copy, Share2 } from 'lucide-react';
 import { formatUGX } from '@/lib/currency';
+import { Link } from 'react-router-dom';
+import { Users, BarChart3, Monitor, ArrowRight } from 'lucide-react';
+import { useRole } from '@/hooks/useRole';
+import { canAccess } from '@/lib/permissions';
+import { businessTypeLabels, quickActionsFor } from '@/lib/businessTypes';
 import { format, startOfWeek } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { fetchAllPages } from '@/lib/fetchAllPages';
@@ -39,6 +44,8 @@ const Dashboard = () => {
   const [referralCount, setReferralCount] = useState(0);
   const [subscription, setSubscription] = useState<SubscriptionRow | null>(null);
   const [isPremium, setIsPremium] = useState(false);
+  const [businessTypes, setBusinessTypes] = useState<string[]>([]);
+  const { role } = useRole();
 
   useEffect(() => {
     if (!user) return;
@@ -79,7 +86,7 @@ const Dashboard = () => {
         fetchAllPages((from, to) => weeklySalesQuery().order('id').range(from, to)),
         fetchAllPages((from, to) => productsQuery().order('id').range(from, to)),
         profitQuery,
-        supabase.from('profiles').select('referral_code, plan').eq('user_id', user.id).single(),
+        supabase.from('profiles').select('referral_code, plan, business_types').eq('user_id', user.id).single(),
         supabase.from('referrals').select('id', { count: 'exact', head: true }).eq('referrer_user_id', user.id).eq('reward_status', 'rewarded'),
         supabase.from('subscriptions').select('*').eq('user_id', user.id).eq('status', 'active').eq('plan', 'premium').order('end_date', { ascending: false }).limit(1),
       ]);
@@ -113,6 +120,7 @@ const Dashboard = () => {
       setReferralCode(profileRes.data?.referral_code || '');
       setReferralCount(referralsRes.count || 0);
       setIsPremium(profileRes.data?.plan === 'premium');
+      setBusinessTypes(profileRes.data?.business_types || []);
       setSubscription(subRes.data?.[0] || null);
 
       setData({ totalSales, totalExpenses, todaySales: todaySalesTotal, todaySalesCount: todaySales.length, todayProfit, weeklyProfit, lowStockProducts, salesByMethod, topProfitableProducts });
@@ -142,6 +150,17 @@ const Dashboard = () => {
     { title: "Weekly Profit", value: data.weeklyProfit, icon: TrendingUp, color: 'text-primary' },
   ];
 
+  const quickActionIcons: Record<string, typeof ShoppingCart> = {
+    '/pos': Monitor,
+    '/inventory': Package,
+    '/sales': ShoppingCart,
+    '/expenses': TrendingDown,
+    '/customers': Users,
+    '/reports': BarChart3,
+  };
+  const quickActions = quickActionsFor(businessTypes).filter(a => canAccess(role, a.href));
+  const typeLabels = businessTypeLabels(businessTypes);
+
   if (loading) {
     return (
       <div className="space-y-6 animate-pulse">
@@ -162,12 +181,32 @@ const Dashboard = () => {
           Overview
         </p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Dashboard</h1>
+        {typeLabels.length > 0 && (
+          <p className="mt-1.5 text-sm font-medium text-primary">{typeLabels.join(' · ')}</p>
+        )}
         {!allBranchesMode && currentBranch && (
           <span className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
             <Building2 className="h-3 w-3" /> {currentBranch.branch_name}
           </span>
         )}
       </div>
+
+      {quickActions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground">Quick actions</span>
+          {quickActions.map(action => {
+            const Icon = quickActionIcons[action.href] ?? ArrowRight;
+            return (
+              <Link key={action.label} to={action.href}>
+                <Button variant="outline" size="sm" className="rounded-full gap-1.5">
+                  <Icon className="h-3.5 w-3.5 text-primary" />
+                  {action.label}
+                </Button>
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {/* Premium Status Banner */}
       {isPremium && subscription?.end_date && (

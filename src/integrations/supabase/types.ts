@@ -263,6 +263,7 @@ export type Database = {
       profiles: {
         Row: {
           business_name: string | null
+          business_types: string[]
           created_at: string
           id: string
           plan: string
@@ -275,6 +276,7 @@ export type Database = {
         }
         Insert: {
           business_name?: string | null
+          business_types?: string[]
           created_at?: string
           id?: string
           plan?: string
@@ -287,6 +289,7 @@ export type Database = {
         }
         Update: {
           business_name?: string | null
+          business_types?: string[]
           created_at?: string
           id?: string
           plan?: string
